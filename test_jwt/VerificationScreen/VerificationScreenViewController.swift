@@ -246,6 +246,7 @@ class VerificationScreenViewController: UIViewController {
     }
 
     func handleURL(_ url: URL) {
+        print("called back")
         approveButton.isHidden = true
         rejectButton.isHidden = true
         descriptionLabel.isHidden = true

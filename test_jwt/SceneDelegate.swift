@@ -69,20 +69,23 @@ class SceneDelegate: UIResponder, UIWindowSceneDelegate {
     }
 
     func scene(_ scene: UIScene, openURLContexts URLContexts: Set<UIOpenURLContext>) {
-        if let url = URLContexts.first?.url {
-            
-            
-             var rootViewController = window?.rootViewController
+            guard let url = URLContexts.first?.url else { return }
+            print("Received URL: \(url)")
 
-                // Traverse through navigation controllers if present
-                while let navigationController = rootViewController as? UINavigationController {
-                    rootViewController = navigationController.topViewController
-                }
+            // Get the root NavigationController
+            guard let navigationController = window?.rootViewController as? UINavigationController else {
+                print("Root is not a UINavigationController")
+                return
+            }
 
-            if let yourViewController = rootViewController as? VerificationScreenViewController {
-                    yourViewController.handleURL(url)
-                }
-        }
+            // You can either:
+            // 1. Pop to root if needed
+            // navigationController.popToRootViewController(animated: false)
+
+            // 2. Push VerificationScreenViewController with the URL
+            let vc = VerificationScreenViewController()
+            vc.handleURL(url)
+            navigationController.pushViewController(vc, animated: true)
         
     }
 

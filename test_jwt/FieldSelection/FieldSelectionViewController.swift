@@ -51,6 +51,20 @@ final class FieldSelectionViewController: UIViewController {
         button.isEnabled = false
         return button
     }()
+    
+    private let openIDVPButton: UIButton = {
+        let button = UIButton(type: .system)
+        let attributes: [NSAttributedString.Key: Any] = [
+            .font: UIFont(name: "Manrope-Bold", size: 14) ?? UIFont.systemFont(ofSize: 14),
+            .foregroundColor: UIColor.white
+        ]
+        let attributedTitle = NSAttributedString(string: "Start OpenID for VP", attributes: attributes)
+        button.setAttributedTitle(attributedTitle, for: .normal)
+        button.backgroundColor = .CustomColors.darkCyan
+        button.layer.cornerRadius = 25
+        return button
+    }()
+
 
     private let bgGradient2: GradientView = {
         let view = GradientView()
@@ -61,7 +75,7 @@ final class FieldSelectionViewController: UIViewController {
         return view
     }()
 
-    private var fields = ["Resident Image", "Resident Name", "DOB", "Gender", "Address", "Age Above 18", "Age Above 50", "Age Above 60", "Age Above 75","Masked Mobile Number"]
+    private var fields = ["ResidentImage", "ResidentName", "Dob", "Gender", "Address", "AgeAbove18", "AgeAbove50", "AgeAbove60", "AgeAbove75","MaskedMobile"]
     private let fieldIndices = [5, 6, 12, 13, 35, 8, 9, 10, 11, 38]
     private var binaryString = String(repeating: "0", count: 41)
     private var selectedFields: [String] = []
@@ -73,7 +87,7 @@ final class FieldSelectionViewController: UIViewController {
     }
 
     private func setupUI() {
-        view.addSubviews(bgGradient2, titleLabel, separatorLine, /*subtitleLabel,*/ instructionLabel, checkboxGroupStackView, continueButton)
+        view.addSubviews(bgGradient2, titleLabel, separatorLine, /*subtitleLabel,*/ instructionLabel, checkboxGroupStackView, continueButton, openIDVPButton)
 
         bgGradient2.makeConstraint { make in
             make.fill(self.view)
@@ -108,13 +122,22 @@ final class FieldSelectionViewController: UIViewController {
         }
 
         continueButton.makeConstraint { make in
-            make.bottom(view.safeAreaLayoutGuide, 20)
+            make.bottom(view.safeAreaLayoutGuide, 0)  // Use -20, not 20
+            make.centerX(view)
+            make.width(353)
+            make.height(50)
+        }
+        
+        openIDVPButton.makeConstraint { make in
+            make.top(continueButton, -66) // 50 height + 16 spacing
             make.centerX(view)
             make.width(353)
             make.height(50)
         }
 
+
         continueButton.addTarget(self, action: #selector(continueButtonTapped), for: .touchUpInside)
+        openIDVPButton.addTarget(self, action: #selector(openIDVPButtonTapped), for: .touchUpInside)
     }
 
     private func setupCheckboxes() {
@@ -199,6 +222,14 @@ final class FieldSelectionViewController: UIViewController {
         nextViewController.selectedFieldsForVerification = selectedFields
         navigationController?.pushViewController(nextViewController, animated: true)
     }
+    
+    @objc private func openIDVPButtonTapped() {
+        let nextViewController = OpenIDVPViewController()
+        nextViewController.binaryString = binaryString
+        nextViewController.selectedFieldsForVerification = selectedFields
+        navigationController?.pushViewController(nextViewController, animated: true)
+    }
+
 
     private func updateContinueButtonState() {
         let isEnabled = !selectedFields.isEmpty
