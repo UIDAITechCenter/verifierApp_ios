@@ -7,8 +7,8 @@
 	objects = {
 
 /* Begin PBXBuildFile section */
-		A6F3A58F2D843CE6009375EE /* BigInt in Frameworks */ = {isa = PBXBuildFile; productRef = A6F3A58E2D843CE6009375EE /* BigInt */; };
-		A6F3A5922D8448AD009375EE /* Gzip in Frameworks */ = {isa = PBXBuildFile; productRef = A6F3A5912D8448AD009375EE /* Gzip */; };
+		A62054A82DE5847B0027FA5D /* BigInt in Frameworks */ = {isa = PBXBuildFile; productRef = A62054A72DE5847B0027FA5D /* BigInt */; };
+		A62054AB2DE584900027FA5D /* Gzip in Frameworks */ = {isa = PBXBuildFile; productRef = A62054AA2DE584900027FA5D /* Gzip */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXFileReference section */
@@ -41,8 +41,8 @@
 			isa = PBXFrameworksBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
-				A6F3A5922D8448AD009375EE /* Gzip in Frameworks */,
-				A6F3A58F2D843CE6009375EE /* BigInt in Frameworks */,
+				A62054AB2DE584900027FA5D /* Gzip in Frameworks */,
+				A62054A82DE5847B0027FA5D /* BigInt in Frameworks */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -77,8 +77,8 @@
 			);
 			name = test_jwt;
 			packageProductDependencies = (
-				A6F3A58E2D843CE6009375EE /* BigInt */,
-				A6F3A5912D8448AD009375EE /* Gzip */,
+				A62054A72DE5847B0027FA5D /* BigInt */,
+				A62054AA2DE584900027FA5D /* Gzip */,
 			);
 			productName = test_jwt;
 			productReference = B31F73332D941F3C00F7D812 /* test_jwt.app */;
@@ -109,8 +109,8 @@
 			mainGroup = A6113DBE2D7F04A300D5D270;
 			minimizedProjectReferenceProxies = 1;
 			packageReferences = (
-				A6F3A58D2D843CE6009375EE /* XCRemoteSwiftPackageReference "BigInt" */,
-				A6F3A5902D8448AD009375EE /* XCRemoteSwiftPackageReference "GzipSwift" */,
+				A62054A62DE5847B0027FA5D /* XCRemoteSwiftPackageReference "BigInt" */,
+				A62054A92DE584900027FA5D /* XCRemoteSwiftPackageReference "GzipSwift" */,
 			);
 			preferredProjectObjectVersion = 77;
 			productRefGroup = A6113DBE2D7F04A300D5D270;
@@ -346,7 +346,7 @@
 /* End XCConfigurationList section */
 
 /* Begin XCRemoteSwiftPackageReference section */
-		A6F3A58D2D843CE6009375EE /* XCRemoteSwiftPackageReference "BigInt" */ = {
+		A62054A62DE5847B0027FA5D /* XCRemoteSwiftPackageReference "BigInt" */ = {
 			isa = XCRemoteSwiftPackageReference;
 			repositoryURL = "https://github.com/attaswift/BigInt.git";
 			requirement = {
@@ -354,9 +354,9 @@
 				minimumVersion = 5.1.0;
 			};
 		};
-		A6F3A5902D8448AD009375EE /* XCRemoteSwiftPackageReference "GzipSwift" */ = {
+		A62054A92DE584900027FA5D /* XCRemoteSwiftPackageReference "GzipSwift" */ = {
 			isa = XCRemoteSwiftPackageReference;
-			repositoryURL = "https://github.com/1024jp/GzipSwift.git";
+			repositoryURL = "https://github.com/1024jp/GzipSwift";
 			requirement = {
 				kind = upToNextMajorVersion;
 				minimumVersion = 6.1.0;
@@ -365,14 +365,14 @@
 /* End XCRemoteSwiftPackageReference section */
 
 /* Begin XCSwiftPackageProductDependency section */
-		A6F3A58E2D843CE6009375EE /* BigInt */ = {
+		A62054A72DE5847B0027FA5D /* BigInt */ = {
 			isa = XCSwiftPackageProductDependency;
-			package = A6F3A58D2D843CE6009375EE /* XCRemoteSwiftPackageReference "BigInt" */;
+			package = A62054A62DE5847B0027FA5D /* XCRemoteSwiftPackageReference "BigInt" */;
 			productName = BigInt;
 		};
-		A6F3A5912D8448AD009375EE /* Gzip */ = {
+		A62054AA2DE584900027FA5D /* Gzip */ = {
 			isa = XCSwiftPackageProductDependency;
-			package = A6F3A5902D8448AD009375EE /* XCRemoteSwiftPackageReference "GzipSwift" */;
+			package = A62054A92DE584900027FA5D /* XCRemoteSwiftPackageReference "GzipSwift" */;
 			productName = Gzip;
 		};
 /* End XCSwiftPackageProductDependency section */
