@@ -209,7 +209,7 @@ class VerificationScreenViewController: UIViewController {
             window.addSubview(activityIndicator)
         }
         
-        NetworkManager.shared.getBitInt(binaryString: binaryString) { result in
+        NetworkManager.shared.getLegacyJWT(binaryString: binaryString) { result in
             DispatchQueue.main.async {
                 activityIndicator.stopAnimating()
                 activityIndicator.removeFromSuperview()
@@ -218,7 +218,8 @@ class VerificationScreenViewController: UIViewController {
             let callback = "verifierApp"
             switch result {
             case .success(let response):
-                let customUrl = "pehchaan://in.gov.uidai.pehchan?request=\(response.payload)&callback=\(callback)"
+                print("token: \(response.token)")
+                let customUrl = "pehchaan://in.gov.uidai.pehchan?request=\(response.token)&callback=\(callback)"
                 guard let encodedUrl = customUrl.addingPercentEncoding(withAllowedCharacters: .urlQueryAllowed),
                       let url = URL(string: encodedUrl) else {
                     print("Invalid URL")
@@ -236,6 +237,7 @@ class VerificationScreenViewController: UIViewController {
                     }
                 }
             case .failure(let error):
+                print("error: \(error)")
                 DispatchQueue.main.async {
                     let alert = UIAlertController(title: "Error", message: "Failed to send data: \(error.localizedDescription)", preferredStyle: .alert)
                     alert.addAction(UIAlertAction(title: "OK", style: .default))
