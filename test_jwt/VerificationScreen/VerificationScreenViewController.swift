@@ -218,6 +218,7 @@ class VerificationScreenViewController: UIViewController {
             let callback = "verifierApp"
             switch result {
             case .success(let response):
+                print("token: \(response.token)")
                 let customUrl = "pehchaan://in.gov.uidai.pehchan?request=\(response.token)&callback=\(callback)"
                 guard let encodedUrl = customUrl.addingPercentEncoding(withAllowedCharacters: .urlQueryAllowed),
                       let url = URL(string: encodedUrl) else {
