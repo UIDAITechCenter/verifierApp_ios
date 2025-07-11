@@ -75,8 +75,8 @@ final class FieldSelectionViewController: UIViewController {
         return view
     }()
 
-    private var fields = ["Resident Image", "Resident Name", "DOB", "Gender", "Address", "Age Above 18", "Age Above 50", "Age Above 60", "Age Above 75","Masked Mobile Number", "Email"]
-    private let fieldIndices = [5, 6, 12, 13, 35, 8, 9, 10, 11, 38, 39]
+    private var fields = ["ResidentImage", "ResidentName", "Dob", "Gender", "Address", "AgeAbove18", "AgeAbove50", "AgeAbove60", "AgeAbove75","MaskedMobile"]
+    private let fieldIndices = [5, 6, 12, 13, 35, 8, 9, 10, 11, 38]
     private var binaryString = String(repeating: "0", count: 41)
     private var selectedFields: [String] = []
 
@@ -97,7 +97,12 @@ final class FieldSelectionViewController: UIViewController {
             make.top(view.safeAreaLayoutGuide, 16)
             make.leading(view, 16)
         }
-        
+
+//        subtitleLabel.makeConstraint { make in
+//            make.top(view.safeAreaLayoutGuide, 24)
+//            make.trailing(view, 20)
+//        }
+
         separatorLine.makeConstraint { make in
             make.top(titleLabel, 40)
             make.leading(view, 16)
@@ -117,18 +122,19 @@ final class FieldSelectionViewController: UIViewController {
         }
 
         continueButton.makeConstraint { make in
-            make.bottom(view.safeAreaLayoutGuide, 20)
+            make.bottom(view.safeAreaLayoutGuide, 0)  // Use -20, not 20
             make.centerX(view)
             make.width(353)
             make.height(50)
         }
         
         openIDVPButton.makeConstraint { make in
-            make.top(continueButton, -66)
+            make.top(continueButton, -66) // 50 height + 16 spacing
             make.centerX(view)
             make.width(353)
             make.height(50)
         }
+
 
         continueButton.addTarget(self, action: #selector(continueButtonTapped), for: .touchUpInside)
         openIDVPButton.addTarget(self, action: #selector(openIDVPButtonTapped), for: .touchUpInside)
@@ -177,7 +183,7 @@ final class FieldSelectionViewController: UIViewController {
         button.setImage(uncheckedImage, for: .normal)
         button.setImage(checkedImage, for: .selected)
         button.translatesAutoresizingMaskIntoConstraints = false
-        button.widthAnchor.constraint(equalToConstant: 30).isActive = true 
+        button.widthAnchor.constraint(equalToConstant: 30).isActive = true
         button.heightAnchor.constraint(equalToConstant: 30).isActive = true
         return button
     }
@@ -203,7 +209,6 @@ final class FieldSelectionViewController: UIViewController {
         
         updateContinueButtonState()
     }
-    
     private func updateBinaryString(at index: Int, with value: String) {
         var binaryArray = Array(binaryString)
         binaryArray[index] = Character(value)
@@ -211,7 +216,6 @@ final class FieldSelectionViewController: UIViewController {
     }
     
 
-    // for Aadhaar credentials
     @objc private func continueButtonTapped() {
         let nextViewController = VerificationScreenViewController()
         nextViewController.binaryString = binaryString
@@ -219,13 +223,13 @@ final class FieldSelectionViewController: UIViewController {
         navigationController?.pushViewController(nextViewController, animated: true)
     }
     
-    // for openid4vp credentials
     @objc private func openIDVPButtonTapped() {
         let nextViewController = OpenIDVPViewController()
         nextViewController.binaryString = binaryString
         nextViewController.selectedFieldsForVerification = selectedFields
         navigationController?.pushViewController(nextViewController, animated: true)
     }
+
 
     private func updateContinueButtonState() {
         let isEnabled = !selectedFields.isEmpty

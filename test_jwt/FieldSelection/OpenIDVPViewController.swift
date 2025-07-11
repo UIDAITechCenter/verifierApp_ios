@@ -38,6 +38,21 @@ final class OpenIDVPViewController: UIViewController {
         return tv
     }()
     
+    private let stackView: UIStackView = {
+        let stackView = UIStackView()
+        stackView.axis = .vertical
+        stackView.spacing = 10
+        stackView.alignment = .leading
+        return stackView
+    }()
+    
+    
+    private let scrollView: UIScrollView = {
+        let scrollView = UIScrollView()
+        scrollView.showsVerticalScrollIndicator = true
+        return scrollView
+    }()
+    
     private lazy var extractCredentialsButton: UIButton = {
         let button = UIButton(type: .system)
         let attributes: [NSAttributedString.Key: Any] = [
@@ -58,7 +73,8 @@ final class OpenIDVPViewController: UIViewController {
         super.viewDidLoad()
         view.backgroundColor = .white
         
-        view.addSubviews(createJWTButton, jwtLabel, extractCredentialsButton)
+        view.addSubviews(createJWTButton, jwtLabel, extractCredentialsButton, scrollView)
+        scrollView.addSubviews(stackView)
         
         createJWTButton.translatesAutoresizingMaskIntoConstraints = false
         NSLayoutConstraint.activate([
@@ -73,6 +89,21 @@ final class OpenIDVPViewController: UIViewController {
             make.leading(view, 20)
             make.trailing(view, -20)
             make.bottom(extractCredentialsButton, -16)
+        }
+        
+        scrollView.makeConstraint { make in
+            make.top(jwtLabel, 15)
+            make.leading(view, 25)
+            make.trailing(view, -25)
+            make.bottom(view.safeAreaLayoutGuide, 80)
+        }
+
+        stackView.makeConstraint { make in
+            make.top(scrollView)
+            make.leading(scrollView)
+            make.trailing(scrollView)
+            make.bottom(scrollView)
+            make.width(340)
         }
         
         NSLayoutConstraint.activate([
@@ -114,6 +145,7 @@ final class OpenIDVPViewController: UIViewController {
             print("JWT not found in label")
             return
         }
+        print("jwt: \(jwt)")
 
         let customUrl = "pehchaan://in.gov.uidai.pehchan?jwt=\(jwt)&callback=\(callback)"
         
@@ -133,6 +165,117 @@ final class OpenIDVPViewController: UIViewController {
                 UIApplication.shared.windows.first?.rootViewController?.present(alert, animated: true)
             }
         }
+    }
+    
+    
+    func handleURL(_ url: URL) {
+        print("called back")
+        createJWTButton.isHidden = true
+        extractCredentialsButton.isHidden = true
+        jwtLabel.isHidden = true
+        
+        guard let selectiveJwt = url.queryParameters["response"] else { return }
+        print("selectedJWT:\n \(selectedFieldsForVerification) \n\(selectiveJwt)")
+        let (_, disclosures) = splitSDJWT(sdJWT: selectiveJwt)
+        let decodedDisclosures = decodeDisclosures(disclosures: disclosures)
+        stackView.arrangedSubviews.forEach { $0.removeFromSuperview() }
+
+        for disclosure in decodedDisclosures {
+            guard disclosure.count >= 3 else { continue }
+
+            let middleValue = disclosure[1] as? String ?? "Unknown"
+            let lastValue = disclosure[2] as? String ?? "Unknown"
+
+            if middleValue == "ResidentImage", let imageView = decodeBase64ToImage(lastValue) {
+                stackView.addArrangedSubview(createRowViewWithSpacing(title: middleValue, value: nil, imageView: imageView))
+            } else {
+                stackView.addArrangedSubview(createRowViewWithSpacing(title: middleValue, value: lastValue, imageView: nil))
+            }
+        }
+    }
+
+    private func createRowViewWithSpacing(title: String, value: String?, imageView: UIImageView?) -> UIView {
+        let containerView = UIView()
+        containerView.translatesAutoresizingMaskIntoConstraints = false
+
+        let titleLabel = UILabel()
+        titleLabel.attributedText = title.attributed(by: .robotoMonoCapsBold15(color: .CustomColors.darkNight))
+        titleLabel.numberOfLines = 1
+
+        let stack = UIStackView()
+        stack.axis = .vertical
+        stack.spacing = 2
+        stack.translatesAutoresizingMaskIntoConstraints = false
+
+        stack.addArrangedSubview(titleLabel)
+
+        if let imageView = imageView {
+            imageView.translatesAutoresizingMaskIntoConstraints = false
+            imageView.contentMode = .scaleAspectFill
+            imageView.layer.cornerRadius = 60
+            imageView.layer.masksToBounds = true
+            imageView.widthAnchor.constraint(equalToConstant: 120).isActive = true
+            imageView.heightAnchor.constraint(equalToConstant: 120).isActive = true
+            stack.addArrangedSubview(imageView)
+            
+        }
+
+        if let value = value {
+            let valueLabel = UILabel()
+            valueLabel.attributedText = value.attributed(by: .robotoMonoCapsBold15(color: .CustomColors.midnight))
+            valueLabel.numberOfLines = 0
+            stack.addArrangedSubview(valueLabel)
+        }
+
+        containerView.addSubview(stack)
+
+        NSLayoutConstraint.activate([
+            stack.topAnchor.constraint(equalTo: containerView.topAnchor, constant: 10),
+            stack.leadingAnchor.constraint(equalTo: containerView.leadingAnchor, constant: 10),
+            stack.trailingAnchor.constraint(equalTo: containerView.trailingAnchor, constant: -10),
+            stack.bottomAnchor.constraint(equalTo: containerView.bottomAnchor, constant: -10)
+        ])
+
+        return containerView
+    }
+
+    private func decodeBase64ToImage(_ base64String: String) -> UIImageView? {
+        guard let imageData = Data(base64Encoded: base64String, options: .ignoreUnknownCharacters),
+              let image = UIImage(data: imageData) else {
+            return nil
+        }
+
+        let imageView = UIImageView()
+        imageView.image = image
+        imageView.contentMode = .scaleAspectFit
+        return imageView
+    }
+
+    
+    private func splitSDJWT(sdJWT: String) -> (jwt: String, disclosures: [String]) {
+        let parts = sdJWT.components(separatedBy: "~")
+        guard let jwt = parts.first else { return ("", []) }
+        let disclosures = Array(parts.dropFirst())
+        return (jwt, disclosures)
+    }
+    private func decodeDisclosures(disclosures: [String]) -> [[Any]] {
+        return disclosures.compactMap { disclosure in
+            guard let disclosureData = decodeBase64URL(disclosure),
+                  let disclosureJson = try? JSONSerialization.jsonObject(with: disclosureData, options: []) as? [Any] else {
+                print("Failed to decode disclosure: \(disclosure)")
+                return nil
+            }
+            return disclosureJson
+        }
+    }
+    private func decodeBase64URL(_ input: String) -> Data? {
+        var base64 = input.replacingOccurrences(of: "-", with: "+").replacingOccurrences(of: "_", with: "/")
+        let padding = base64.count % 4
+        if padding > 0 {
+            base64 += String(repeating: "=", count: 4 - padding)
+        }
+        return Data(base64Encoded: base64)
+        
     }
 
 }

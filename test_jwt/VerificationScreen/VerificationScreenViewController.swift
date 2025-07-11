@@ -253,7 +253,7 @@ class VerificationScreenViewController: UIViewController {
         descriptionLabel.isHidden = true
         
         guard let selectiveJwt = url.queryParameters["response"] else { return }
-        let (jwt, disclosures) = splitSDJWT(sdJWT: selectiveJwt)
+        let (_, disclosures) = splitSDJWT(sdJWT: selectiveJwt)
         
         //MARK: Verify jwt signature here before decoding disclosures
         
