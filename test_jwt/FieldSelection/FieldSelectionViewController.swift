@@ -58,7 +58,7 @@ final class FieldSelectionViewController: UIViewController {
             .font: UIFont(name: "Manrope-Bold", size: 14) ?? UIFont.systemFont(ofSize: 14),
             .foregroundColor: UIColor.white
         ]
-        let attributedTitle = NSAttributedString(string: "Start OpenID for VP", attributes: attributes)
+        let attributedTitle = NSAttributedString(string: "Start OpenID flow", attributes: attributes)
         button.setAttributedTitle(attributedTitle, for: .normal)
         button.backgroundColor = .CustomColors.darkCyan
         button.layer.cornerRadius = 25
@@ -79,6 +79,7 @@ final class FieldSelectionViewController: UIViewController {
     private let fieldIndices = [5, 6, 12, 13, 35, 8, 9, 10, 11, 38]
     private var binaryString = String(repeating: "0", count: 41)
     private var selectedFields: [String] = []
+
 
     override func viewDidLoad() {
         super.viewDidLoad()
@@ -121,20 +122,19 @@ final class FieldSelectionViewController: UIViewController {
             make.trailing(view, -40)
         }
 
-        continueButton.makeConstraint { make in
+        openIDVPButton.makeConstraint { make in
             make.bottom(view.safeAreaLayoutGuide, 0)  // Use -20, not 20
             make.centerX(view)
             make.width(353)
             make.height(50)
         }
         
-        openIDVPButton.makeConstraint { make in
-            make.top(continueButton, -66) // 50 height + 16 spacing
+        continueButton.makeConstraint { make in
+            make.top(openIDVPButton, -66) // 50 height + 16 spacing
             make.centerX(view)
             make.width(353)
             make.height(50)
         }
-
 
         continueButton.addTarget(self, action: #selector(continueButtonTapped), for: .touchUpInside)
         openIDVPButton.addTarget(self, action: #selector(openIDVPButtonTapped), for: .touchUpInside)
@@ -220,13 +220,13 @@ final class FieldSelectionViewController: UIViewController {
         let nextViewController = VerificationScreenViewController()
         nextViewController.binaryString = binaryString
         nextViewController.selectedFieldsForVerification = selectedFields
+        nextViewController.isOpenIDFlow = false
         navigationController?.pushViewController(nextViewController, animated: true)
     }
     
     @objc private func openIDVPButtonTapped() {
-        let nextViewController = OpenIDVPViewController()
-        nextViewController.binaryString = binaryString
-        nextViewController.selectedFieldsForVerification = selectedFields
+        let nextViewController = VerificationScreenViewController()
+        nextViewController.isOpenIDFlow = true
         navigationController?.pushViewController(nextViewController, animated: true)
     }
 
@@ -236,7 +236,7 @@ final class FieldSelectionViewController: UIViewController {
         continueButton.isEnabled = isEnabled
         continueButton.backgroundColor = isEnabled ? .CustomColors.darkCyan : UIColor(fromHex: "#CDDCE4").withAlphaComponent(0.8)
 
-        let title = isEnabled ? "Continue" : "Select fields to continue"
+        let title = isEnabled ? "Start Legacy Flow" : "Select fields to continue"
         let textColor: UIColor = isEnabled ? .white : .CustomColors.bakerChocolate.withAlphaComponent(0.8)
         
         let attributes: [NSAttributedString.Key: Any] = [
@@ -249,152 +249,3 @@ final class FieldSelectionViewController: UIViewController {
     }
 }
 
-
-//import UIKit
-//
-//final class FieldSelectionViewController: UIViewController {
-//
-//    private let binaryString = "00001100000000000000000000000000000000000"
-//    private let selectedFields = ["Resident Name", "Resident Image"]
-//
-//    private let bgGradient2: UIView = {
-//        let view = UIView()
-//        view.backgroundColor = UIColor(fromHex: "#B4E4FA")
-//        return view
-//    }()
-//
-//    private let orangeDot: UIView = {
-//        let view = UIView()
-//        view.backgroundColor = .fromHex("#034F72")
-//        view.layer.cornerRadius = 24
-//        view.translatesAutoresizingMaskIntoConstraints = false
-//        return view
-//    }()
-//
-//    private let titleLabel = UILabel()
-//    private let instructionLabel = UILabel()
-//
-//    private let checkboxButton: UIButton = {
-//        let button = UIButton(type: .system)
-//        button.setImage(UIImage(systemName: "square"), for: .normal)
-//        button.tintColor = .gray
-//        button.translatesAutoresizingMaskIntoConstraints = false
-//        return button
-//    }()
-//
-//    private let checkboxLabel: UILabel = {
-//        let label = UILabel()
-//        label.text = "I allow sharing of my Aadhaar details for verification."
-//        label.font = UIFont(name: "Manrope-Regular", size: 14)
-//        label.textColor = .fromHex("#034F72")
-//        label.numberOfLines = 0
-//        return label
-//    }()
-//
-//    private let continueButton: UIButton = {
-//        let button = UIButton(type: .system)
-//        button.setTitle("VERIFY USING AADHAAR", for: .normal)
-//        button.setTitleColor(.white, for: .normal)
-//        button.titleLabel?.font = UIFont(name: "Manrope-Bold", size: 14)
-//        button.backgroundColor = .systemBlue
-//        button.layer.cornerRadius = 12
-//        button.isEnabled = false
-//        button.alpha = 0.5
-//        return button
-//    }()
-//
-//    private var isChecked = false
-//
-//    override func viewDidLoad() {
-//        super.viewDidLoad()
-//        view.backgroundColor = UIColor(fromHex: "#B4E4FA")
-//        setupUI()
-//        checkboxButton.addTarget(self, action: #selector(toggleCheckbox), for: .touchUpInside)
-//        continueButton.addTarget(self, action: #selector(continueButtonTapped), for: .touchUpInside)
-//    }
-//
-//    private func setupUI() {
-//        view.addSubview(bgGradient2)
-//        bgGradient2.makeConstraint { make in
-//            make.fill(view)
-//        }
-//
-//        let cardView = UIView()
-//        cardView.backgroundColor = .white
-//        cardView.layer.cornerRadius = 20
-//        view.addSubview(cardView)
-//
-//        cardView.makeConstraint { make in
-//            make.centerX(view)
-//            make.centerY(view, -60) // Raise it slightly for more bottom padding
-//            make.leading(view, 24)
-//            make.trailing(view, 24)
-//        }
-//
-//        view.addSubview(orangeDot)
-//        orangeDot.makeConstraint { make in
-//            make.top(cardView, -24)
-//            make.centerX(cardView)
-//            make.width(48)
-//            make.height(48)
-//        }
-//
-//        cardView.addSubviews(titleLabel, instructionLabel)
-//
-//        titleLabel.attributedText = "ALMOST THERE".attributed(by: .manropeBold18(color: .fromHex("#034F72")))
-//        titleLabel.textAlignment = .center
-//
-//        instructionLabel.attributedText = "Verify your Aadhaar to unlock automatic check-ins for all your future flight journeys.".attributed(by: .manropeBold14(color: .fromHex("#034F72")))
-//        instructionLabel.textAlignment = .center
-//        instructionLabel.numberOfLines = 0
-//
-//        titleLabel.makeConstraint { make in
-//            make.top(cardView, 32)
-//            make.centerX(cardView)
-//        }
-//
-//        instructionLabel.makeConstraint { make in
-//            make.top(titleLabel, 40)
-//            make.leading(cardView, 24)
-//            make.trailing(cardView, 24)
-//        }
-//
-//        let checkboxStack = UIStackView(arrangedSubviews: [checkboxButton, checkboxLabel])
-//        checkboxStack.axis = .horizontal
-//        checkboxStack.spacing = 8
-//        checkboxStack.alignment = .center
-//        checkboxStack.translatesAutoresizingMaskIntoConstraints = false
-//        cardView.addSubview(checkboxStack)
-//
-//        checkboxStack.makeConstraint { make in
-//            make.top(instructionLabel, 60) // Increased from 40 → 60
-//            make.leading(cardView, 24)
-//            make.trailing(cardView, 24)
-//        }
-//
-//        cardView.addSubview(continueButton)
-//        continueButton.makeConstraint { make in
-//            make.top(checkboxStack, 40)
-//            make.bottom(cardView, -30) // Slightly deeper bottom padding
-//            make.centerX(cardView)
-//            make.width(280)
-//            make.height(50)
-//        }
-//    }
-//
-//    @objc private func toggleCheckbox() {
-//        isChecked.toggle()
-//        let imageName = isChecked ? "checkmark.square.fill" : "square"
-//        checkboxButton.setImage(UIImage(systemName: imageName), for: .normal)
-//        continueButton.isEnabled = isChecked
-//        continueButton.alpha = isChecked ? 1.0 : 0.5
-//    }
-//
-//    @objc private func continueButtonTapped() {
-//        guard isChecked else { return }
-//        let nextVC = VerificationScreenViewController()
-//        nextVC.binaryString = binaryString
-//        nextVC.selectedFieldsForVerification = selectedFields
-//        navigationController?.pushViewController(nextVC, animated: true)
-//    }
-//}

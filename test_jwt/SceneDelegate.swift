@@ -71,7 +71,8 @@ class SceneDelegate: UIResponder, UIWindowSceneDelegate {
     func scene(_ scene: UIScene, openURLContexts URLContexts: Set<UIOpenURLContext>) {
         if let url = URLContexts.first?.url {
             
-            
+            print("url incoming: \(url)")
+
              var rootViewController = window?.rootViewController
 
                 // Traverse through navigation controllers if present

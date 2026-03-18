@@ -5,6 +5,8 @@ import UIKit
 class VerificationScreenViewController: UIViewController {
     var binaryString: String = ""
     var selectedFieldsForVerification: [String] = []
+    var isOpenIDFlow = false
+
     
     private let titleLabel: UILabel = {
         let label = UILabel()
@@ -174,13 +176,6 @@ class VerificationScreenViewController: UIViewController {
             make.width(340)
         }
 
-//        verifyButton.makeConstraint { make in
-//            make.bottom(view.safeAreaLayoutGuide, 20)
-//            make.centerX(view)
-//            make.width(353)
-//            make.height(50)
-//        }
-        
         actionStackView.makeConstraint { make in
             make.bottom(view.safeAreaLayoutGuide, 20)
             make.centerX(view)
@@ -194,57 +189,118 @@ class VerificationScreenViewController: UIViewController {
     }
     
     @objc private func rejectButtonTapped() {
-        print("Reject tapped")
         navigationController?.popViewController(animated: true)
     }
     
     @objc private func approveButtonTapped() {
-//        descriptionLabel.attributedText = "VERIFYING...".attributed(by: .manropeBold14(color: .black))
-//        descriptionLabel.textAlignment = .center
-        let binaryString = self.binaryString
-        let activityIndicator = UIActivityIndicatorView(style: .large)
-        if let window = UIApplication.shared.windows.first(where: \.isKeyWindow) {
-            activityIndicator.center = window.center
-            activityIndicator.startAnimating()
-            window.addSubview(activityIndicator)
+        if isOpenIDFlow {
+            handleOpenIDFlow()
+        } else {
+            handleContinueFlow()
         }
-        
+    }
+    
+    private func handleContinueFlow() {
+        let binaryString = self.binaryString
+        let activityIndicator = showActivityIndicator()
+
         NetworkManager.shared.getJWT(binaryString: binaryString) { result in
             DispatchQueue.main.async {
                 activityIndicator.stopAnimating()
                 activityIndicator.removeFromSuperview()
             }
-            
-            let callback = "verifierApp"
+
             switch result {
             case .success(let response):
-                print("token: \(response.token)")
-                let customUrl = "pehchaan://in.gov.uidai.pehchan?request=\(response.token)&callback=\(callback)"
-                guard let encodedUrl = customUrl.addingPercentEncoding(withAllowedCharacters: .urlQueryAllowed),
-                      let url = URL(string: encodedUrl) else {
-                    print("Invalid URL")
-                    return
-                }
-                
-                DispatchQueue.main.async {
-                    if UIApplication.shared.canOpenURL(url) {
-                        UIApplication.shared.open(url, options: [:], completionHandler: nil)
-                    } else {
-                        print("URL scheme not found")
-                        let alert = UIAlertController(title: "Error", message: "Unable to open the URL.", preferredStyle: .alert)
-                        alert.addAction(UIAlertAction(title: "OK", style: .default))
-                        UIApplication.shared.windows.first?.rootViewController?.present(alert, animated: true)
-                    }
-                }
+                print("✅ [ContinueFlow] JWT success - token: \(response.token)")
+                self.openPehchaanURL(token: response.token)
             case .failure(let error):
-                print("error: \(error)")
                 DispatchQueue.main.async {
-                    let alert = UIAlertController(title: "Error", message: "Failed to send data: \(error.localizedDescription)", preferredStyle: .alert)
-                    alert.addAction(UIAlertAction(title: "OK", style: .default))
-                    UIApplication.shared.windows.first?.rootViewController?.present(alert, animated: true)
+                    self.showError("Failed to send data: \(error.localizedDescription)")
                 }
             }
         }
+    }
+    
+    private func handleOpenIDFlow() {
+        let activityIndicator = showActivityIndicator()
+
+        guard let url = URL(string: "https://pehchaanstage.uidai.gov.in/samvaad/openid/create-request?acr_values=urn:uidai:acr:face") else { return }
+
+        var request = URLRequest(url: url)
+        request.httpMethod = "POST"
+        request.setValue("application/json", forHTTPHeaderField: "Content-Type")
+
+        URLSession.shared.dataTask(with: request) { data, response, error in
+            DispatchQueue.main.async {
+                activityIndicator.stopAnimating()
+                activityIndicator.removeFromSuperview()
+            }
+
+            if let error = error {
+                DispatchQueue.main.async { self.showError(error.localizedDescription) }
+                return
+            }
+
+            guard let data = data else {
+                DispatchQueue.main.async { self.showError("No data received") }
+                return
+            }
+
+            do {
+                if let json = try JSONSerialization.jsonObject(with: data) as? [String: Any],
+                   let qrCodeURL = json["qr_code_url"] as? String {
+                    print("🟣 [OpenIDFlow] Parsed JSON: \(json)")
+                    // Extract client_id from qr_code_url
+                    // qr_code_url format: "openid4vp://?client_id=x509_san_dns:pehchaanstage.uidai.gov.in&request_uri=..."
+                    self.openPehchaanURL(token: qrCodeURL)
+                }
+            } catch {
+                DispatchQueue.main.async { self.showError("Failed to parse response: \(error.localizedDescription)") }
+            }
+        }.resume()
+    }
+    
+    private func openPehchaanURL(token: String) {
+        let callback = "verifierApp"
+        
+        let tokenPart = isOpenIDFlow
+            ? (token.addingPercentEncoding(withAllowedCharacters: .urlQueryAllowed) ?? token)
+            : token
+        
+        let customUrl = "pehchaan://in.gov.uidai.pehchaan?request=\(tokenPart)&callback=\(callback)"
+        
+        guard let url = URL(string: customUrl) else {
+            print("Invalid URL: \(customUrl)")
+            return
+        }
+
+        DispatchQueue.main.async {
+            if UIApplication.shared.canOpenURL(url) {
+                UIApplication.shared.open(url, options: [:], completionHandler: nil)
+            } else {
+                print("canOpenURL false — check LSApplicationQueriesSchemes in Info.plist")
+                self.showError("Unable to open the URL.")
+            }
+        }
+    }
+
+    private func showActivityIndicator() -> UIActivityIndicatorView {
+        let activityIndicator = UIActivityIndicatorView(style: .large)
+        DispatchQueue.main.async {
+            if let window = UIApplication.shared.windows.first(where: \.isKeyWindow) {
+                activityIndicator.center = window.center
+                activityIndicator.startAnimating()
+                window.addSubview(activityIndicator)
+            }
+        }
+        return activityIndicator
+    }
+
+    private func showError(_ message: String) {
+        let alert = UIAlertController(title: "Error", message: message, preferredStyle: .alert)
+        alert.addAction(UIAlertAction(title: "OK", style: .default))
+        UIApplication.shared.windows.first?.rootViewController?.present(alert, animated: true)
     }
 
     func handleURL(_ url: URL) {
@@ -254,6 +310,8 @@ class VerificationScreenViewController: UIViewController {
         
         guard let selectiveJwt = url.queryParameters["response"] else { return }
         let (_, disclosures) = splitSDJWT(sdJWT: selectiveJwt)
+        
+        print("disclosures: \(disclosures)")
         
         //MARK: Verify jwt signature here before decoding disclosures
         

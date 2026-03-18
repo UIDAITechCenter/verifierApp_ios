@@ -38,6 +38,10 @@ class NetworkManager {
                completion(.failure(NSError(domain: "No Data", code: 500, userInfo: nil)))
                return
            }
+
+//            let raw = String(data: data, encoding: .utf8)
+//            print("RAW RESPONSE:", raw ?? "nil")
+
            do {
                let decodedResponse = try JSONDecoder().decode(xmlResponse.self, from: data)
                completion(.success(decodedResponse))
