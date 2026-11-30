@@ -418,6 +418,7 @@ extension VerificationScreenViewController {
             return
         }
 
+        print("[OpenIDFlow] create-request fields: \(fields.isEmpty ? "backend default" : fields.joined(separator: ", "))")
         let activityIndicator = showActivityIndicator()
         OpenIDVerifierService.shared.createRequest(fields: fields) { result in
             DispatchQueue.main.async {
@@ -427,6 +428,7 @@ extension VerificationScreenViewController {
                 case .success(let appLink):
                     self.openPehchaan(appLink)
                 case .failure(let error):
+                    print("[OpenIDFlow] create-request failed: \(error.message)")
                     self.showError("create-request failed: \(error.message)")
                 }
             }
@@ -436,9 +438,15 @@ extension VerificationScreenViewController {
     /// Pehchaan opened our redirect_uri.
     private func handleOpenIDReturn(_ url: URL) {
         let params = url.queryParameters
+        print("[OpenIDFlow] Returned from Pehchaan: \(url.absoluteString) params: \(params)")
 
-        if let error = params["error"] {
-            showError("Verification failed: \(error) \(params["error_description"] ?? "")")
+        // Error returned directly on the redirect (no response_code to look up).
+        if let error = params["error"], params["response_code"] == nil {
+            showOpenIDResult(OpenIDVerificationResult(
+                fields: [:],
+                transactionId: nil,
+                failure: .init(error: error, description: params["error_description"], code: params["error_code"])
+            ))
             return
         }
         guard let responseCode = params["response_code"] else {
@@ -452,9 +460,11 @@ extension VerificationScreenViewController {
                 self.hideActivityIndicator(activityIndicator)
 
                 switch result {
-                case .success(let fields):
-                    self.showOpenIDResult(fields)
+                case .success(let result):
+                    print("[OpenIDFlow] Result txn=\(result.transactionId ?? "-") keys: \(result.fields.keys.sorted())")
+                    self.showOpenIDResult(result)
                 case .failure(let error):
+                    print("[OpenIDFlow] result failed: \(error.message)")
                     self.showError("Verification failed: \(error.message)")
                 }
             }
@@ -470,12 +480,44 @@ extension VerificationScreenViewController {
         }
     }
 
-    private func showOpenIDResult(_ fields: [String: Any]) {
+    /// Transaction ID, then only the fields the user selected (in selection
+    /// order); empty values are skipped. Nothing selected (backend default)
+    /// → every non-empty field.
+    private func showOpenIDResult(_ result: OpenIDVerificationResult) {
         hideConsent()
-        let rows: [(title: String, value: String)] = fields.keys.sorted().compactMap { key in
-            guard let text = Self.displayText(fields[key]) else { return nil }
-            return (key, text)
+        var rows: [(title: String, value: String)] = []
+
+        if let transactionId = result.transactionId, !transactionId.isEmpty {
+            rows.append(("Transaction ID", transactionId))
         }
+
+        if let failure = result.failure {
+            print("[OpenIDFlow] Verification failed: \(failure.error) \(failure.code ?? "-") \(failure.description ?? "")")
+            rows.append(("Status", "Verification failed"))
+            rows.append(("Reason", failure.description ?? failure.error))
+            if let code = failure.code, !code.isEmpty {
+                rows.append(("Error Code", code))
+            }
+            showRows(rows, isImage: { _ in false })
+            return
+        }
+
+        let requested = OpenIDVerifierService.shared.partition(fields: selectedFieldsForVerification).supported
+        if requested.isEmpty {
+            rows += result.fields.keys.sorted().compactMap { key in
+                guard key != "transaction_id", let text = Self.displayText(result.fields[key]) else { return nil }
+                return (key, text)
+            }
+        } else {
+            rows += requested.compactMap { field in
+                guard let text = Self.displayText(OpenIDVerifierService.value(for: field, in: result.fields)) else {
+                    print("[OpenIDFlow] Selected field \(field) missing or empty in result")
+                    return nil
+                }
+                return (field, text)
+            }
+        }
+
         showRows(rows, isImage: { title in
             let lowered = title.lowercased()
             return lowered.contains("image") || lowered.contains("photo")
@@ -484,7 +526,7 @@ extension VerificationScreenViewController {
 
     private static func displayText(_ value: Any?) -> String? {
         switch value {
-        case let string as String: return string
+        case let string as String: return string.isEmpty ? nil : string
         case let number as NSNumber: return number.stringValue
         case nil, is NSNull: return nil
         case let other?: return "\(other)"

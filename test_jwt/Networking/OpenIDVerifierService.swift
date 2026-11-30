@@ -24,6 +24,21 @@ enum OpenIDVerifierConfig {
     ]
 }
 
+/// Result returned by GET /result — verified fields, or the failure Pehchaan reported.
+struct OpenIDVerificationResult {
+    struct Failure {
+        let error: String          // e.g. access_denied
+        let description: String?   // e.g. Face authentication failed due to mismatch…
+        let code: String?          // UIDAI code, e.g. 304
+    }
+
+    /// Verified claims plus any backend metadata (empty on failure).
+    let fields: [String: Any]
+    let transactionId: String?
+    /// Set when Pehchaan reported an error instead of sharing.
+    let failure: Failure?
+}
+
 enum OpenIDVerifierError: Error {
     case network(String)
     case invalidResponse(status: Int)
@@ -95,7 +110,7 @@ final class OpenIDVerifierService {
     /// GET result for the response_code Pehchaan returned with.
     func fetchResult(
         responseCode: String,
-        completion: @escaping (Result<[String: Any], OpenIDVerifierError>) -> Void
+        completion: @escaping (Result<OpenIDVerificationResult, OpenIDVerifierError>) -> Void
     ) {
         var components = URLComponents(string: "\(OpenIDVerifierConfig.baseURL)/result")
         components?.queryItems = [URLQueryItem(name: "response_code", value: responseCode)]
@@ -103,12 +118,43 @@ final class OpenIDVerifierService {
 
         perform(URLRequest(url: url), label: "result") { result in
             completion(result.map { json in
-                // Accept either the fields at the top level or under a data key.
-                (json["verified_data"] as? [String: Any])
+                let transactionId = json["transaction_id"] as? String
+
+                // Pehchaan reported a failure (face mismatch, user denied, …):
+                // {"status":"error","error":"access_denied","error_description":…,"error_code":"304"}
+                if (json["status"] as? String)?.lowercased() == "error" {
+                    let failure = OpenIDVerificationResult.Failure(
+                        error: json["error"] as? String ?? "error",
+                        description: json["error_description"] as? String,
+                        code: json["error_code"] as? String
+                    )
+                    return OpenIDVerificationResult(fields: [:], transactionId: transactionId, failure: failure)
+                }
+
+                // Accept either the fields under verified_data / data, or at the top level.
+                let fields = (json["verified_data"] as? [String: Any])
                     ?? (json["data"] as? [String: Any])
                     ?? json
+                return OpenIDVerificationResult(
+                    fields: fields,
+                    transactionId: transactionId ?? (fields["transaction_id"] as? String),
+                    failure: nil
+                )
             })
         }
+    }
+
+    // MARK: - Field matching
+
+    /// Value of a selected field in the result, matching names loosely
+    /// (`ResidentImage` ↔ `resident_image`, `MaskedUID` ↔ `masked_uid`).
+    static func value(for field: String, in fields: [String: Any]) -> Any? {
+        let wanted = normalized(field)
+        return fields.first(where: { normalized($0.key) == wanted })?.value
+    }
+
+    private static func normalized(_ name: String) -> String {
+        name.replacingOccurrences(of: "_", with: "").lowercased()
     }
 
     // MARK: - Return URL
@@ -148,19 +194,23 @@ final class OpenIDVerifierService {
         label: String,
         completion: @escaping (Result<[String: Any], OpenIDVerifierError>) -> Void
     ) {
+        let body = request.httpBody.flatMap { String(data: $0, encoding: .utf8) } ?? "-"
+        print("[OpenIDFlow] \(label) → \(request.httpMethod ?? "GET") \(request.url?.absoluteString ?? "") body: \(body)")
+
         URLSession.shared.dataTask(with: request) { data, response, error in
             if let error = error {
+                print("[OpenIDFlow] \(label) network error: \(error.localizedDescription)")
                 completion(.failure(.network(error.localizedDescription)))
                 return
             }
 
             let status = (response as? HTTPURLResponse)?.statusCode ?? -1
+            print("[OpenIDFlow] \(label) ← HTTP \(status): \(Self.logText(data))")
             guard let data = data,
                   let json = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any] else {
                 completion(.failure(.invalidResponse(status: status)))
                 return
             }
-            print("[OpenIDFlow] \(label) HTTP \(status): \(json.keys.sorted())")
 
             guard (200..<300).contains(status) else {
                 let message = json["error_description"] as? String
@@ -171,5 +221,11 @@ final class OpenIDVerifierService {
             }
             completion(.success(json))
         }.resume()
+    }
+
+    /// Response body for logs, cut short so base64 images don't flood the console.
+    private static func logText(_ data: Data?, limit: Int = 2000) -> String {
+        guard let data, let text = String(data: data, encoding: .utf8) else { return "<no body>" }
+        return text.count > limit ? "\(text.prefix(limit))… (\(text.count) chars)" : text
     }
 }
