@@ -6,6 +6,9 @@
 //  - Legacy:  getJWT → pehchaan://…?request=<jwt>&callback=verifierApp → ?response=<sd-jwt>
 //  - OpenID4VP app-to-app: create-request → app_link → verifierApp://openid/return?response_code=…
 //
+//  UI follows the Pehchaan app (see Theme): review card + consent card with
+//  Reject / Approve, then a status banner and a details card for the result.
+//
 
 import UIKit
 
@@ -17,22 +20,14 @@ final class VerificationScreenViewController: UIViewController {
     var selectedFieldsForVerification: [String] = []
     var isOpenIDFlow = false
 
-    // MARK: - UI
+    // MARK: - Result model
 
-    private let titleLabel: UILabel = {
-        let label = UILabel()
-        label.attributedText = "AAI".attributed(by: .manropeSemibold20(color: .CustomColors.darkCyan))
-        return label
-    }()
+    private enum ResultStatus {
+        case success(title: String, subtitle: String?)
+        case failure(title: String, reason: String, code: String?)
+    }
 
-    private let separatorLine: UIView = {
-        let line = UIView()
-        line.backgroundColor = UIColor.lightGray
-        return line
-    }()
-
-    private let descriptionLabel: UITextView = {
-        let fullText = """
+    private static let consentText = """
     I hereby provide my voluntary consent to register for the One Card App using my Aadhaar demographic information. This information shall be utilized solely for the purpose of identification during the registration process to demonstrate the app’s capabilities.
 
     I understand that my information will not be shared with any third party without my explicit consent. By providing this consent, I confirm that I have been duly informed about the intended use of my information.
@@ -40,149 +35,227 @@ final class VerificationScreenViewController: UIViewController {
     Furthermore, I acknowledge that the purpose of data collection is in accordance with the Aadhaar Act, 2016 and all applicable regulations.
     """
 
-        let baseAttrText = fullText.attributed(by: .manropeBold15(color: .CustomColors.midnight))
-        let attributedText = NSMutableAttributedString(attributedString: baseAttrText)
+    // MARK: - UI
 
-        let linkText = "www.pehchaanstage.uidai.gov.in"
-        let linkRange = (fullText as NSString).range(of: linkText)
-        attributedText.addAttributes([
-            .link: URL(string: "https://www.pehchaanstage.uidai.gov.in")!,
-            .foregroundColor: UIColor.systemBlue,
-            .underlineStyle: NSUnderlineStyle.single.rawValue
-        ], range: linkRange)
-
-        let textView = UITextView()
-        textView.attributedText = attributedText
-        textView.isEditable = false
-        textView.isScrollEnabled = false
-        textView.isSelectable = true
-        textView.dataDetectorTypes = []
-        textView.backgroundColor = .clear
-        textView.textAlignment = .left
-        textView.textContainerInset = .zero
-        textView.textContainer.lineFragmentPadding = 0
-        textView.linkTextAttributes = [
-            .foregroundColor: UIColor.systemBlue,
-            .underlineStyle: NSUnderlineStyle.single.rawValue
-        ]
-        return textView
+    private let titleLabel = Theme.makeLabel(font: Theme.Font.bold(20), lines: 1)
+    private let scrollView = UIScrollView()
+    private let contentStack: UIStackView = {
+        let stack = UIStackView()
+        stack.axis = .vertical
+        stack.spacing = 16
+        return stack
     }()
-
-    private let scrollView: UIScrollView = {
-        let scrollView = UIScrollView()
-        scrollView.showsVerticalScrollIndicator = true
-        return scrollView
+    /// Review + consent cards (hidden once a result is shown).
+    private let consentStack: UIStackView = {
+        let stack = UIStackView()
+        stack.axis = .vertical
+        stack.spacing = 16
+        return stack
     }()
-
-    private let stackView: UIStackView = {
-        let stackView = UIStackView()
-        stackView.axis = .vertical
-        stackView.spacing = 10
-        stackView.alignment = .leading
-        return stackView
+    /// Status banner + details card.
+    private let resultStack: UIStackView = {
+        let stack = UIStackView()
+        stack.axis = .vertical
+        stack.spacing = 16
+        stack.isHidden = true
+        return stack
     }()
-
-    private let approveButton: UIButton = {
-        let button = UIButton(type: .system)
-        let attributes: [NSAttributedString.Key: Any] = [
-            .font: UIFont(name: "Manrope-Bold", size: 14) ?? UIFont.systemFont(ofSize: 14),
-            .foregroundColor: UIColor.white
-        ]
-        button.setAttributedTitle(NSAttributedString(string: "Approve", attributes: attributes), for: .normal)
-        button.backgroundColor = UIColor(fromHex: "#004F74")
-        button.layer.cornerRadius = 25
-        return button
+    private let bottomBar = UIView()
+    private let rejectButton = Theme.makeSecondaryButton("Reject")
+    private let approveButton = Theme.makePrimaryButton("Approve")
+    private let loaderOverlay: UIView = {
+        let overlay = UIView()
+        overlay.backgroundColor = UIColor.black.withAlphaComponent(0.25)
+        overlay.isHidden = true
+        return overlay
     }()
-
-    private let rejectButton: UIButton = {
-        let button = UIButton(type: .system)
-        let attributes: [NSAttributedString.Key: Any] = [
-            .font: UIFont(name: "Manrope-Bold", size: 14) ?? UIFont.systemFont(ofSize: 14),
-            .foregroundColor: UIColor.black
-        ]
-        button.setAttributedTitle(NSAttributedString(string: "Reject", attributes: attributes), for: .normal)
-        button.backgroundColor = UIColor(fromHex: "#CDDCE4")
-        button.layer.cornerRadius = 25
-        return button
-    }()
-
-    private let bgGradient2: GradientView = {
-        let view = GradientView()
-        let gradientStartEndPoint = UIHelper.getGradientStartAndEndPoints(direction: GradientDirection.topToBottom.rawValue)
-        view.gradientLayer.startPoint = gradientStartEndPoint.start
-        view.gradientLayer.endPoint = gradientStartEndPoint.end
-        view.gradientLayer.colors = UIColor.CustomColors.homeBgGradient2
-        return view
-    }()
-
-    private lazy var actionStackView: UIStackView = {
-        let stackView = UIStackView(arrangedSubviews: [rejectButton, approveButton])
-        stackView.axis = .horizontal
-        stackView.distribution = .fillEqually
-        stackView.spacing = 16
-        return stackView
-    }()
+    private let loader = UIActivityIndicatorView(style: .large)
 
     // MARK: - Lifecycle
 
     override func viewDidLoad() {
         super.viewDidLoad()
-        setupUI()
+        view.backgroundColor = Theme.Color.background
+        setupLayout()
+        buildConsent()
     }
 
-    private func setupUI() {
-        view.addSubviews(bgGradient2, titleLabel, separatorLine, actionStackView, descriptionLabel, scrollView)
-        scrollView.addSubviews(stackView)
+    override func viewWillAppear(_ animated: Bool) {
+        super.viewWillAppear(animated)
+        navigationController?.setNavigationBarHidden(true, animated: animated)
+    }
 
-        bgGradient2.makeConstraint { make in
-            make.fill(self.view)
-        }
+    // MARK: - Layout
 
-        titleLabel.makeConstraint { make in
-            make.top(view.safeAreaLayoutGuide, 16)
-            make.leading(view, 16)
-        }
+    private func setupLayout() {
+        let header = makeHeader()
+        setupBottomBar()
 
-        separatorLine.makeConstraint { make in
-            make.top(titleLabel, 40)
-            make.leading(view, 16)
-            make.trailing(view, 16)
-            make.height(0.2)
+        [header, scrollView, bottomBar, loaderOverlay].forEach {
+            $0.translatesAutoresizingMaskIntoConstraints = false
+            view.addSubview($0)
         }
+        contentStack.translatesAutoresizingMaskIntoConstraints = false
+        scrollView.addSubview(contentStack)
+        contentStack.addArrangedSubview(consentStack)
+        contentStack.addArrangedSubview(resultStack)
 
-        descriptionLabel.makeConstraint { make in
-            make.top(separatorLine, 30)
-            make.leading(view, 16)
-            make.trailing(view, 16)
-        }
+        loader.color = Theme.Color.primary
+        loader.translatesAutoresizingMaskIntoConstraints = false
+        loaderOverlay.addSubview(loader)
 
-        scrollView.makeConstraint { make in
-            make.top(descriptionLabel, 15)
-            make.leading(view, 25)
-            make.trailing(view, -25)
-            make.bottom(view.safeAreaLayoutGuide, 80)
-        }
+        let inset = Theme.Metric.screenInset
+        NSLayoutConstraint.activate([
+            header.topAnchor.constraint(equalTo: view.safeAreaLayoutGuide.topAnchor, constant: 8),
+            header.leadingAnchor.constraint(equalTo: view.leadingAnchor, constant: 8),
+            header.trailingAnchor.constraint(equalTo: view.trailingAnchor, constant: -inset),
 
-        stackView.makeConstraint { make in
-            make.top(scrollView)
-            make.leading(scrollView)
-            make.trailing(scrollView)
-            make.bottom(scrollView)
-            make.width(340)
-        }
+            scrollView.topAnchor.constraint(equalTo: header.bottomAnchor, constant: 8),
+            scrollView.leadingAnchor.constraint(equalTo: view.leadingAnchor),
+            scrollView.trailingAnchor.constraint(equalTo: view.trailingAnchor),
+            scrollView.bottomAnchor.constraint(equalTo: bottomBar.topAnchor),
 
-        actionStackView.makeConstraint { make in
-            make.bottom(view.safeAreaLayoutGuide, 20)
-            make.centerX(view)
-            make.width(353)
-            make.height(50)
-        }
+            contentStack.topAnchor.constraint(equalTo: scrollView.contentLayoutGuide.topAnchor, constant: 8),
+            contentStack.leadingAnchor.constraint(equalTo: scrollView.frameLayoutGuide.leadingAnchor, constant: inset),
+            contentStack.trailingAnchor.constraint(equalTo: scrollView.frameLayoutGuide.trailingAnchor, constant: -inset),
+            contentStack.bottomAnchor.constraint(equalTo: scrollView.contentLayoutGuide.bottomAnchor, constant: -24),
+
+            bottomBar.leadingAnchor.constraint(equalTo: view.leadingAnchor),
+            bottomBar.trailingAnchor.constraint(equalTo: view.trailingAnchor),
+            bottomBar.bottomAnchor.constraint(equalTo: view.bottomAnchor),
+
+            loaderOverlay.topAnchor.constraint(equalTo: view.topAnchor),
+            loaderOverlay.bottomAnchor.constraint(equalTo: view.bottomAnchor),
+            loaderOverlay.leadingAnchor.constraint(equalTo: view.leadingAnchor),
+            loaderOverlay.trailingAnchor.constraint(equalTo: view.trailingAnchor),
+            loader.centerXAnchor.constraint(equalTo: loaderOverlay.centerXAnchor),
+            loader.centerYAnchor.constraint(equalTo: loaderOverlay.centerYAnchor)
+        ])
 
         approveButton.addTarget(self, action: #selector(approveButtonTapped), for: .touchUpInside)
         rejectButton.addTarget(self, action: #selector(rejectButtonTapped), for: .touchUpInside)
     }
 
+    private func makeHeader() -> UIView {
+        let backButton = UIButton(type: .system)
+        backButton.setImage(UIImage(systemName: "chevron.left", withConfiguration: UIImage.SymbolConfiguration(pointSize: 18, weight: .semibold)), for: .normal)
+        backButton.tintColor = Theme.Color.ink
+        backButton.addTarget(self, action: #selector(backTapped), for: .touchUpInside)
+        backButton.translatesAutoresizingMaskIntoConstraints = false
+        NSLayoutConstraint.activate([
+            backButton.widthAnchor.constraint(equalToConstant: 44),
+            backButton.heightAnchor.constraint(equalToConstant: 44)
+        ])
+
+        titleLabel.text = "Review request"
+        let header = UIStackView(arrangedSubviews: [backButton, titleLabel])
+        header.spacing = 4
+        header.alignment = .center
+        return header
+    }
+
+    private func setupBottomBar() {
+        bottomBar.backgroundColor = Theme.Color.background
+        let divider = Theme.makeDivider()
+        let buttons = UIStackView(arrangedSubviews: [rejectButton, approveButton])
+        buttons.spacing = 12
+        buttons.distribution = .fillEqually
+        [divider, buttons].forEach {
+            $0.translatesAutoresizingMaskIntoConstraints = false
+            bottomBar.addSubview($0)
+        }
+        let inset = Theme.Metric.screenInset
+        NSLayoutConstraint.activate([
+            divider.topAnchor.constraint(equalTo: bottomBar.topAnchor),
+            divider.leadingAnchor.constraint(equalTo: bottomBar.leadingAnchor),
+            divider.trailingAnchor.constraint(equalTo: bottomBar.trailingAnchor),
+            buttons.topAnchor.constraint(equalTo: divider.bottomAnchor, constant: 16),
+            buttons.leadingAnchor.constraint(equalTo: bottomBar.leadingAnchor, constant: inset),
+            buttons.trailingAnchor.constraint(equalTo: bottomBar.trailingAnchor, constant: -inset),
+            buttons.bottomAnchor.constraint(equalTo: bottomBar.safeAreaLayoutGuide.bottomAnchor, constant: -12)
+        ])
+    }
+
+    // MARK: - Consent
+
+    private func buildConsent() {
+        // Verifier + flow summary
+        let logo = UIImageView(image: UIImage(named: "yc"))
+        logo.contentMode = .scaleAspectFit
+        logo.translatesAutoresizingMaskIntoConstraints = false
+        NSLayoutConstraint.activate([
+            logo.widthAnchor.constraint(equalToConstant: 48),
+            logo.heightAnchor.constraint(equalToConstant: 48)
+        ])
+        let verifierText = UIStackView(arrangedSubviews: [
+            Theme.makeLabel("Your Company", font: Theme.Font.bold(17)),
+            Theme.makeLabel(isOpenIDFlow ? "OpenID4VP · app-to-app via Pehchaan" : "Legacy flow · via Pehchaan",
+                            font: Theme.Font.medium(13), color: Theme.Color.inkSecondary)
+        ])
+        verifierText.axis = .vertical
+        verifierText.spacing = 2
+        let verifierRow = UIStackView(arrangedSubviews: [logo, verifierText])
+        verifierRow.spacing = 12
+        verifierRow.alignment = .center
+        consentStack.addArrangedSubview(verifierRow)
+
+        // Requested fields
+        consentStack.addArrangedSubview(Theme.makeLabel("Requesting these details", font: Theme.Font.semibold(16)))
+        consentStack.addArrangedSubview(makeRequestedFieldsCard())
+
+        // Consent text
+        consentStack.addArrangedSubview(Theme.makeLabel("Consent", font: Theme.Font.semibold(16)))
+        let consentLabel = Theme.makeLabel(Self.consentText, font: Theme.Font.regular(13), color: Theme.Color.inkSecondary)
+        consentStack.addArrangedSubview(wrapInCard(consentLabel, padding: 16))
+    }
+
+    private func makeRequestedFieldsCard() -> UIView {
+        var rows: [UIView] = []
+
+        if isOpenIDFlow {
+            let (supported, skipped) = OpenIDVerifierService.shared.partition(fields: selectedFieldsForVerification)
+            if selectedFieldsForVerification.isEmpty {
+                rows.append(makeInfoRow(icon: "list.bullet", text: "Default details set by the verifier backend"))
+            }
+            rows += supported.map { makeFieldRow($0, note: nil) }
+            rows += skipped.map { makeFieldRow($0, note: "Not requested · legacy only") }
+        } else {
+            rows += selectedFieldsForVerification.map { makeFieldRow($0, note: nil) }
+        }
+        return makeListCard(rows)
+    }
+
+    private func makeFieldRow(_ field: String, note: String?) -> UIView {
+        let name = Theme.makeLabel(VerifierField.displayName(field), font: Theme.Font.semibold(15),
+                                   color: note == nil ? Theme.Color.ink : Theme.Color.inkSecondary)
+        let texts = UIStackView(arrangedSubviews: [name])
+        texts.axis = .vertical
+        texts.spacing = 2
+        if let note {
+            texts.addArrangedSubview(Theme.makeLabel(note, font: Theme.Font.regular(12), color: Theme.Color.inkSecondary))
+        }
+        let row = UIStackView(arrangedSubviews: [Theme.makeIconBadge(VerifierField.iconName(field)), texts])
+        row.spacing = 14
+        row.alignment = .center
+        row.alpha = note == nil ? 1 : 0.7
+        return row
+    }
+
+    private func makeInfoRow(icon: String, text: String) -> UIView {
+        let row = UIStackView(arrangedSubviews: [
+            Theme.makeIconBadge(icon),
+            Theme.makeLabel(text, font: Theme.Font.medium(14))
+        ])
+        row.spacing = 14
+        row.alignment = .center
+        return row
+    }
+
     // MARK: - Actions
+
+    @objc private func backTapped() {
+        navigationController?.popViewController(animated: true)
+    }
 
     @objc private func rejectButtonTapped() {
         navigationController?.popViewController(animated: true)
@@ -207,67 +280,138 @@ final class VerificationScreenViewController: UIViewController {
 
     // MARK: - Result rendering (shared)
 
-    /// Hides the consent UI (buttons + description).
+    /// Switches from consent to the result layout.
     private func hideConsent() {
-        approveButton.isHidden = true
-        rejectButton.isHidden = true
-        descriptionLabel.isHidden = true
+        consentStack.isHidden = true
+        bottomBar.isHidden = true
+        titleLabel.text = "Verification result"
     }
 
-    /// Replaces the result list with one row per (title, value).
-    private func showRows(_ rows: [(title: String, value: String)], isImage: (String) -> Bool) {
-        stackView.arrangedSubviews.forEach { $0.removeFromSuperview() }
+    /// Status banner, then a details card: photo first (if any), then one row
+    /// per (field key, value). Field keys are shown with readable names.
+    private func showResult(_ status: ResultStatus, rows: [(title: String, value: String)]) {
+        hideConsent()
+        resultStack.arrangedSubviews.forEach { $0.removeFromSuperview() }
+        resultStack.isHidden = false
 
-        for row in rows {
-            if isImage(row.title), let imageView = decodeBase64ToImage(row.value) {
-                stackView.addArrangedSubview(createRowViewWithSpacing(title: row.title, value: nil, imageView: imageView))
-            } else {
-                stackView.addArrangedSubview(createRowViewWithSpacing(title: row.title, value: row.value, imageView: nil))
+        resultStack.addArrangedSubview(makeStatusBanner(status))
+
+        var detailRows: [UIView] = []
+        for row in rows where VerifierField.isImage(row.title) {
+            if let image = decodeBase64ToImage(row.value) {
+                detailRows.append(makePhotoRow(image))
             }
         }
+        for row in rows where !VerifierField.isImage(row.title) {
+            detailRows.append(makeDetailRow(title: VerifierField.displayName(row.title), value: row.value))
+        }
+        if !detailRows.isEmpty {
+            resultStack.addArrangedSubview(Theme.makeLabel("Details", font: Theme.Font.semibold(16)))
+            resultStack.addArrangedSubview(makeListCard(detailRows))
+        }
+
+        let newVerification = Theme.makeSecondaryButton("New verification")
+        newVerification.addTarget(self, action: #selector(backTapped), for: .touchUpInside)
+        resultStack.addArrangedSubview(newVerification)
+        scrollView.setContentOffset(.zero, animated: false)
     }
 
-    private func createRowViewWithSpacing(title: String, value: String?, imageView: UIImageView?) -> UIView {
-        let containerView = UIView()
-        containerView.translatesAutoresizingMaskIntoConstraints = false
+    private func makeStatusBanner(_ status: ResultStatus) -> UIView {
+        let isSuccess: Bool
+        let title: String
+        var lines: [String] = []
+        switch status {
+        case .success(let text, let subtitle):
+            isSuccess = true
+            title = text
+            if let subtitle { lines.append(subtitle) }
+        case .failure(let text, let reason, let code):
+            isSuccess = false
+            title = text
+            lines.append(reason)
+            if let code, !code.isEmpty { lines.append("Error code \(code)") }
+        }
 
-        let titleLabel = UILabel()
-        titleLabel.attributedText = title.attributed(by: .robotoMonoCapsBold15(color: .CustomColors.darkNight))
-        titleLabel.numberOfLines = 1
+        let tint = isSuccess ? Theme.Color.success : Theme.Color.error
+        let icon = UIImageView(image: UIImage(systemName: isSuccess ? "checkmark.circle.fill" : "xmark.octagon.fill",
+                                              withConfiguration: UIImage.SymbolConfiguration(pointSize: 28, weight: .semibold)))
+        icon.tintColor = tint
+        icon.setContentHuggingPriority(.required, for: .horizontal)
 
-        let stack = UIStackView()
+        let texts = UIStackView(arrangedSubviews: [Theme.makeLabel(title, font: Theme.Font.bold(17), color: tint)])
+        texts.axis = .vertical
+        texts.spacing = 4
+        lines.forEach {
+            texts.addArrangedSubview(Theme.makeLabel($0, font: Theme.Font.medium(14), color: Theme.Color.ink))
+        }
+
+        let row = UIStackView(arrangedSubviews: [icon, texts])
+        row.spacing = 12
+        row.alignment = .top
+
+        let banner = wrapInCard(row, padding: 16)
+        banner.backgroundColor = isSuccess ? Theme.Color.successBackground : Theme.Color.errorBackground
+        banner.layer.shadowOpacity = 0
+        banner.layer.borderWidth = 1
+        banner.layer.borderColor = tint.withAlphaComponent(0.25).cgColor
+        return banner
+    }
+
+    private func makeDetailRow(title: String, value: String) -> UIView {
+        let stack = UIStackView(arrangedSubviews: [
+            Theme.makeLabel(title, font: Theme.Font.medium(12), color: Theme.Color.inkSecondary),
+            Theme.makeLabel(value, font: Theme.Font.semibold(15))
+        ])
         stack.axis = .vertical
         stack.spacing = 2
-        stack.translatesAutoresizingMaskIntoConstraints = false
-        stack.addArrangedSubview(titleLabel)
+        return stack
+    }
 
-        if let imageView = imageView {
-            imageView.translatesAutoresizingMaskIntoConstraints = false
-            imageView.contentMode = .scaleAspectFill
-            imageView.layer.cornerRadius = 60
-            imageView.layer.masksToBounds = true
-            imageView.widthAnchor.constraint(equalToConstant: 120).isActive = true
-            imageView.heightAnchor.constraint(equalToConstant: 120).isActive = true
-            stack.addArrangedSubview(imageView)
-        }
-
-        if let value = value {
-            let valueLabel = UILabel()
-            valueLabel.attributedText = value.attributed(by: .robotoMonoCapsBold15(color: .CustomColors.midnight))
-            valueLabel.numberOfLines = 0
-            stack.addArrangedSubview(valueLabel)
-        }
-
-        containerView.addSubview(stack)
-
+    private func makePhotoRow(_ imageView: UIImageView) -> UIView {
+        imageView.contentMode = .scaleAspectFill
+        imageView.layer.cornerRadius = 10
+        imageView.clipsToBounds = true
+        imageView.translatesAutoresizingMaskIntoConstraints = false
         NSLayoutConstraint.activate([
-            stack.topAnchor.constraint(equalTo: containerView.topAnchor, constant: 10),
-            stack.leadingAnchor.constraint(equalTo: containerView.leadingAnchor, constant: 10),
-            stack.trailingAnchor.constraint(equalTo: containerView.trailingAnchor, constant: -10),
-            stack.bottomAnchor.constraint(equalTo: containerView.bottomAnchor, constant: -10)
+            imageView.widthAnchor.constraint(equalToConstant: 96),
+            imageView.heightAnchor.constraint(equalToConstant: 120)
         ])
+        let row = UIStackView(arrangedSubviews: [
+            imageView,
+            makeDetailRow(title: "Photo", value: "Shared from Aadhaar")
+        ])
+        row.spacing = 16
+        row.alignment = .center
+        return row
+    }
 
-        return containerView
+    // MARK: - Card helpers
+
+    /// Card with the given rows separated by dividers.
+    private func makeListCard(_ rows: [UIView]) -> UIView {
+        let stack = UIStackView()
+        stack.axis = .vertical
+        stack.spacing = 12
+        for (index, row) in rows.enumerated() {
+            stack.addArrangedSubview(row)
+            if index < rows.count - 1 {
+                stack.addArrangedSubview(Theme.makeDivider())
+            }
+        }
+        return wrapInCard(stack, padding: 16)
+    }
+
+    private func wrapInCard(_ content: UIView, padding: CGFloat) -> UIView {
+        let card = Theme.makeCard()
+        content.translatesAutoresizingMaskIntoConstraints = false
+        card.addSubview(content)
+        NSLayoutConstraint.activate([
+            content.topAnchor.constraint(equalTo: card.topAnchor, constant: padding),
+            content.bottomAnchor.constraint(equalTo: card.bottomAnchor, constant: -padding),
+            content.leadingAnchor.constraint(equalTo: card.leadingAnchor, constant: padding),
+            content.trailingAnchor.constraint(equalTo: card.trailingAnchor, constant: -padding)
+        ])
+        return card
     }
 
     private func decodeBase64ToImage(_ base64String: String) -> UIImageView? {
@@ -275,43 +419,29 @@ final class VerificationScreenViewController: UIViewController {
               let image = UIImage(data: imageData) else {
             return nil
         }
-        let imageView = UIImageView()
-        imageView.image = image
-        imageView.contentMode = .scaleAspectFit
-        return imageView
+        return UIImageView(image: image)
     }
 
     // MARK: - Loader / alerts
 
-    private var keyWindow: UIWindow? {
-        UIApplication.shared.connectedScenes
-            .compactMap { $0 as? UIWindowScene }
-            .flatMap(\.windows)
-            .first(where: \.isKeyWindow)
-    }
-
-    private func showActivityIndicator() -> UIActivityIndicatorView {
-        let activityIndicator = UIActivityIndicatorView(style: .large)
-        DispatchQueue.main.async {
-            if let window = self.keyWindow {
-                activityIndicator.center = window.center
-                activityIndicator.startAnimating()
-                window.addSubview(activityIndicator)
-            }
-        }
-        return activityIndicator
+    /// Call on the main queue.
+    private func showLoader() {
+        loaderOverlay.isHidden = false
+        loader.startAnimating()
+        view.isUserInteractionEnabled = false
     }
 
     /// Call on the main queue.
-    private func hideActivityIndicator(_ activityIndicator: UIActivityIndicatorView) {
-        activityIndicator.stopAnimating()
-        activityIndicator.removeFromSuperview()
+    private func hideLoader() {
+        loader.stopAnimating()
+        loaderOverlay.isHidden = true
+        view.isUserInteractionEnabled = true
     }
 
     private func showError(_ message: String) {
         let alert = UIAlertController(title: "Error", message: message, preferredStyle: .alert)
         alert.addAction(UIAlertAction(title: "OK", style: .default))
-        keyWindow?.rootViewController?.present(alert, animated: true)
+        present(alert, animated: true)
     }
 }
 
@@ -326,11 +456,11 @@ private enum LegacyConfig {
 extension VerificationScreenViewController {
 
     private func handleContinueFlow() {
-        let activityIndicator = showActivityIndicator()
+        showLoader()
 
         NetworkManager.shared.getJWT(binaryString: binaryString) { result in
             DispatchQueue.main.async {
-                self.hideActivityIndicator(activityIndicator)
+                self.hideLoader()
             }
 
             switch result {
@@ -367,7 +497,6 @@ extension VerificationScreenViewController {
 
     /// Legacy custom-scheme return: verifierApp://…?response=<sd-jwt>
     private func handleLegacyReturn(_ url: URL) {
-        hideConsent()
         guard let selectiveJwt = url.queryParameters["response"] else { return }
 
         // TODO: Verify the JWT signature before decoding disclosures.
@@ -376,8 +505,6 @@ extension VerificationScreenViewController {
 
     /// Universal-link return: https://…?response=<sd-jwt>&status=…
     func handleUniversalLink(_ url: URL) {
-        hideConsent()
-
         let params = url.queryParameters
         guard let selectiveJwt = params["response"] else {
             print("No token/response found")
@@ -394,7 +521,7 @@ extension VerificationScreenViewController {
             guard disclosure.count >= 3 else { return nil }
             return (disclosure[1] as? String ?? "Unknown", disclosure[2] as? String ?? "Unknown")
         }
-        showRows(rows, isImage: { $0 == "ResidentImage" })
+        showResult(.success(title: "Details received", subtitle: "Shared by the customer via Pehchaan (legacy)"), rows: rows)
     }
 }
 
@@ -419,10 +546,10 @@ extension VerificationScreenViewController {
         }
 
         print("[OpenIDFlow] create-request fields: \(fields.isEmpty ? "backend default" : fields.joined(separator: ", "))")
-        let activityIndicator = showActivityIndicator()
+        showLoader()
         OpenIDVerifierService.shared.createRequest(fields: fields) { result in
             DispatchQueue.main.async {
-                self.hideActivityIndicator(activityIndicator)
+                self.hideLoader()
 
                 switch result {
                 case .success(let appLink):
@@ -454,10 +581,10 @@ extension VerificationScreenViewController {
             return
         }
 
-        let activityIndicator = showActivityIndicator()
+        showLoader()
         OpenIDVerifierService.shared.fetchResult(responseCode: responseCode) { result in
             DispatchQueue.main.async {
-                self.hideActivityIndicator(activityIndicator)
+                self.hideLoader()
 
                 switch result {
                 case .success(let result):
@@ -484,7 +611,6 @@ extension VerificationScreenViewController {
     /// order); empty values are skipped. Nothing selected (backend default)
     /// → every non-empty field.
     private func showOpenIDResult(_ result: OpenIDVerificationResult) {
-        hideConsent()
         var rows: [(title: String, value: String)] = []
 
         if let transactionId = result.transactionId, !transactionId.isEmpty {
@@ -493,12 +619,10 @@ extension VerificationScreenViewController {
 
         if let failure = result.failure {
             print("[OpenIDFlow] Verification failed: \(failure.error) \(failure.code ?? "-") \(failure.description ?? "")")
-            rows.append(("Status", "Verification failed"))
-            rows.append(("Reason", failure.description ?? failure.error))
-            if let code = failure.code, !code.isEmpty {
-                rows.append(("Error Code", code))
-            }
-            showRows(rows, isImage: { _ in false })
+            showResult(.failure(title: "Verification failed",
+                                reason: failure.description ?? failure.error,
+                                code: failure.code),
+                       rows: rows)
             return
         }
 
@@ -518,10 +642,7 @@ extension VerificationScreenViewController {
             }
         }
 
-        showRows(rows, isImage: { title in
-            let lowered = title.lowercased()
-            return lowered.contains("image") || lowered.contains("photo")
-        })
+        showResult(.success(title: "Verified by Pehchaan", subtitle: "Aadhaar details shared with your consent"), rows: rows)
     }
 
     private static func displayText(_ value: Any?) -> String? {

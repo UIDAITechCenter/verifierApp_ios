@@ -20,47 +20,15 @@ final class RootViewController: UIViewController, RootViewProtocol {
         imageView.contentMode = .scaleAspectFit
         return imageView
     }()
-    
-    private let samvadText: UILabel = {
-        let label = UILabel()
-        label.textColor = .black
-        label.textAlignment = .center
-        label.attributedText = "Your Company".attributed(by: .manropeBold22(color: .CustomColors.darkCyan))
-        return label
-    }()
-    
-    private let bgGradientView: GradientView = {
-        let view = GradientView()
-        let gradientStartEndPoint = UIHelper.getGradientStartAndEndPoints(direction: GradientDirection.topLeftToBottomRight.rawValue)
-        view.gradientLayer.startPoint = gradientStartEndPoint.start
-        view.gradientLayer.endPoint = gradientStartEndPoint.end
-        view.gradientLayer.colors = UIColor.CustomColors.homeBgGradientColors
-        return view
-    }()
-    
-    private let bgGradient2: GradientView = {
-        let view = GradientView()
-        let gradientStartEndPoint = UIHelper.getGradientStartAndEndPoints(direction: GradientDirection.topToBottom.rawValue)
-        view.gradientLayer.startPoint = gradientStartEndPoint.start
-        view.gradientLayer.endPoint = gradientStartEndPoint.end
-        view.gradientLayer.colors = UIColor.CustomColors.homeBgGradient2
-        return view
-    }()
-    
 
-    
-    private let blackOverlay: UIView = {
-        let view = UIView()
-        view.backgroundColor = UIColor.black.withAlphaComponent(0.7)
-        view.alpha = 0
-        return view
-    }()
-    
-    private let topLabel = UILabel()
-    private let loadingContainer = UIView()
-    private let loadingLabel = UILabel()
-    // TODO: (Farees) add a loader.
-    private let loader = CircularSpinnerView()
+    private let titleLabel = Theme.makeLabel("Your Company", font: Theme.Font.bold(26), lines: 1)
+    private let subtitleLabel = Theme.makeLabel("Aadhaar verification with Pehchaan",
+                                                font: Theme.Font.medium(14),
+                                                color: Theme.Color.inkSecondary, lines: 1)
+    private let loader = UIActivityIndicatorView(style: .medium)
+    private let loadingLabel = Theme.makeLabel(StringConstants.Root.loadingYourAadhar,
+                                               font: Theme.Font.medium(13),
+                                               color: Theme.Color.inkSecondary, lines: 1)
 
     init(viewModel: RootViewModelProtocol) {
         self.viewModel = viewModel
@@ -88,58 +56,51 @@ final class RootViewController: UIViewController, RootViewProtocol {
         navigationController?.pushViewController(fieldSelectionViewController, animated: true)
     }
     
+    override func viewWillAppear(_ animated: Bool) {
+        super.viewWillAppear(animated)
+        navigationController?.setNavigationBarHidden(true, animated: animated)
+    }
+
     private func addViews() {
-        view.backgroundColor = .white
-        view.addSubviews(bgGradientView,bgGradient2 ,appIcon, samvadText ,topLabel, loadingContainer)
-        loadingContainer.addSubviews(loader, loadingLabel)
-        blackOverlay.fillSuperview()
-        
-        bgGradientView.makeConstraint { make in
-            make.fill(self.view)
-        }
-        bgGradient2.makeConstraint { make in
-            make.fill(self.view)
+        view.backgroundColor = Theme.Color.background
+
+        let logoCard = Theme.makeCard()
+        logoCard.layer.cornerRadius = 32
+        appIcon.translatesAutoresizingMaskIntoConstraints = false
+        logoCard.addSubview(appIcon)
+
+        let brand = UIStackView(arrangedSubviews: [logoCard, titleLabel, subtitleLabel])
+        brand.axis = .vertical
+        brand.alignment = .center
+        brand.spacing = 8
+        brand.setCustomSpacing(24, after: logoCard)
+
+        loader.color = Theme.Color.primary
+        let loading = UIStackView(arrangedSubviews: [loader, loadingLabel])
+        loading.spacing = 10
+        loading.alignment = .center
+
+        [brand, loading].forEach {
+            $0.translatesAutoresizingMaskIntoConstraints = false
+            view.addSubview($0)
         }
 
-        appIcon.makeConstraint { make in
-            make.centerView(view)
-            make.size(CGSize(width: 130, height: 130))
-        }
-        
-        samvadText.makeConstraint{ make in
-            make.top(appIcon, 130)
-            make.centerX(view)
-        }
-        
-        topLabel.makeConstraint { make in
-            make.top(view, 73)
-            make.centerX(view)
-        }
-        
-        loader.makeConstraint { make in
-            make.size(CGSize(width: 12.0, height: 12.0))
-            make.leading(loadingContainer, 25.0)
-            make.centerY(loadingContainer)
-        }
-        
-        loadingLabel.makeConstraint { make in
-            make.after(loader, 10.0)
-            make.centerY(loadingContainer, -1.0)
-            make.trailing(loadingContainer, 25.0)
-        }
-        
-        loadingContainer.makeConstraint { make in
-            make.bottom(view, 60)
-            make.centerX(view)
-            make.height(37.0)
-        }
+        NSLayoutConstraint.activate([
+            logoCard.widthAnchor.constraint(equalToConstant: 128),
+            logoCard.heightAnchor.constraint(equalToConstant: 128),
+            appIcon.centerXAnchor.constraint(equalTo: logoCard.centerXAnchor),
+            appIcon.centerYAnchor.constraint(equalTo: logoCard.centerYAnchor),
+            appIcon.widthAnchor.constraint(equalToConstant: 88),
+            appIcon.heightAnchor.constraint(equalToConstant: 88),
 
-        topLabel.hideOrSetNonEmpty(attributedText: "Your Company".attributed(by: .manropeMedium12(color: .black.withAlphaComponent(0.5))))
-        loadingContainer.backgroundColor = UIColor.white.withAlphaComponent(0.2)
-        loadingContainer.layer.borderColor = UIColor.white.withAlphaComponent(0.3).cgColor
-        loadingContainer.layer.borderWidth = 1.0
-        loadingContainer.layer.cornerRadius = 37/2
-        loadingLabel.hideOrSetNonEmpty(attributedText: StringConstants.Root.loadingYourAadhar.attributed(by: .robotoMonoCapsRegular11(color: .black)))
+            brand.centerXAnchor.constraint(equalTo: view.centerXAnchor),
+            brand.centerYAnchor.constraint(equalTo: view.centerYAnchor, constant: -40),
+            brand.leadingAnchor.constraint(greaterThanOrEqualTo: view.leadingAnchor, constant: Theme.Metric.screenInset),
+
+            loading.centerXAnchor.constraint(equalTo: view.centerXAnchor),
+            loading.bottomAnchor.constraint(equalTo: view.safeAreaLayoutGuide.bottomAnchor, constant: -32)
+        ])
+
         loader.startAnimating()
     }
 }
