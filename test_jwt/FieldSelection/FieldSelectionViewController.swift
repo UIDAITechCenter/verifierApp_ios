@@ -226,6 +226,7 @@ final class FieldSelectionViewController: UIViewController {
     
     @objc private func openIDVPButtonTapped() {
         let nextViewController = VerificationScreenViewController()
+        nextViewController.selectedFieldsForVerification = selectedFields
         nextViewController.isOpenIDFlow = true
         navigationController?.pushViewController(nextViewController, animated: true)
     }

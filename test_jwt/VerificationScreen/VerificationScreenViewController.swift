@@ -1,13 +1,24 @@
-
+//
+//  VerificationScreenViewController.swift
+//  test_jwt
+//
+//  Consent screen with two flows:
+//  - Legacy:  getJWT → pehchaan://…?request=<jwt>&callback=verifierApp → ?response=<sd-jwt>
+//  - OpenID4VP app-to-app: create-request → app_link → verifierApp://openid/return?response_code=…
+//
 
 import UIKit
 
-class VerificationScreenViewController: UIViewController {
+final class VerificationScreenViewController: UIViewController {
+
+    // MARK: - Input
+
     var binaryString: String = ""
     var selectedFieldsForVerification: [String] = []
     var isOpenIDFlow = false
 
-    
+    // MARK: - UI
+
     private let titleLabel: UILabel = {
         let label = UILabel()
         label.attributedText = "AAI".attributed(by: .manropeSemibold20(color: .CustomColors.darkCyan))
@@ -20,13 +31,6 @@ class VerificationScreenViewController: UIViewController {
         return line
     }()
 
-//    private let subtitleLabel: UILabel = {
-//        let label = UILabel()
-//        label.attributedText = "BY UIDAI".attributed(by: .manropeMedium12(color: .CustomColors.darkCyan))
-//        label.textAlignment = .right
-//        return label
-//    }()
-    
     private let descriptionLabel: UITextView = {
         let fullText = """
     I hereby provide my voluntary consent to register for the One Card App using my Aadhaar demographic information. This information shall be utilized solely for the purpose of identification during the registration process to demonstrate the app’s capabilities.
@@ -36,11 +40,9 @@ class VerificationScreenViewController: UIViewController {
     Furthermore, I acknowledge that the purpose of data collection is in accordance with the Aadhaar Act, 2016 and all applicable regulations.
     """
 
-        // Apply your custom styling
         let baseAttrText = fullText.attributed(by: .manropeBold15(color: .CustomColors.midnight))
         let attributedText = NSMutableAttributedString(attributedString: baseAttrText)
 
-        // Add link styling
         let linkText = "www.pehchaanstage.uidai.gov.in"
         let linkRange = (fullText as NSString).range(of: linkText)
         attributedText.addAttributes([
@@ -63,10 +65,8 @@ class VerificationScreenViewController: UIViewController {
             .foregroundColor: UIColor.systemBlue,
             .underlineStyle: NSUnderlineStyle.single.rawValue
         ]
-
         return textView
     }()
-
 
     private let scrollView: UIScrollView = {
         let scrollView = UIScrollView()
@@ -81,7 +81,7 @@ class VerificationScreenViewController: UIViewController {
         stackView.alignment = .leading
         return stackView
     }()
-    
+
     private let approveButton: UIButton = {
         let button = UIButton(type: .system)
         let attributes: [NSAttributedString.Key: Any] = [
@@ -106,7 +106,6 @@ class VerificationScreenViewController: UIViewController {
         return button
     }()
 
-    
     private let bgGradient2: GradientView = {
         let view = GradientView()
         let gradientStartEndPoint = UIHelper.getGradientStartAndEndPoints(direction: GradientDirection.topToBottom.rawValue)
@@ -115,23 +114,24 @@ class VerificationScreenViewController: UIViewController {
         view.gradientLayer.colors = UIColor.CustomColors.homeBgGradient2
         return view
     }()
-    
+
     private lazy var actionStackView: UIStackView = {
-        let stackView = UIStackView(arrangedSubviews: [rejectButton , approveButton])
+        let stackView = UIStackView(arrangedSubviews: [rejectButton, approveButton])
         stackView.axis = .horizontal
         stackView.distribution = .fillEqually
         stackView.spacing = 16
         return stackView
     }()
 
-    
+    // MARK: - Lifecycle
+
     override func viewDidLoad() {
         super.viewDidLoad()
         setupUI()
     }
-    
+
     private func setupUI() {
-        view.addSubviews(bgGradient2, titleLabel, separatorLine, /*subtitleLabel,*/ actionStackView, descriptionLabel , scrollView)
+        view.addSubviews(bgGradient2, titleLabel, separatorLine, actionStackView, descriptionLabel, scrollView)
         scrollView.addSubviews(stackView)
 
         bgGradient2.makeConstraint { make in
@@ -143,24 +143,19 @@ class VerificationScreenViewController: UIViewController {
             make.leading(view, 16)
         }
 
-//        subtitleLabel.makeConstraint { make in
-//            make.top(view.safeAreaLayoutGuide, 24)
-//            make.trailing(view, 20)
-//        }
-
         separatorLine.makeConstraint { make in
             make.top(titleLabel, 40)
             make.leading(view, 16)
             make.trailing(view, 16)
             make.height(0.2)
         }
-        
+
         descriptionLabel.makeConstraint { make in
             make.top(separatorLine, 30)
             make.leading(view, 16)
             make.trailing(view, 16)
         }
-        
+
         scrollView.makeConstraint { make in
             make.top(descriptionLabel, 15)
             make.leading(view, 25)
@@ -182,16 +177,17 @@ class VerificationScreenViewController: UIViewController {
             make.width(353)
             make.height(50)
         }
-        
+
         approveButton.addTarget(self, action: #selector(approveButtonTapped), for: .touchUpInside)
         rejectButton.addTarget(self, action: #selector(rejectButtonTapped), for: .touchUpInside)
-
     }
-    
+
+    // MARK: - Actions
+
     @objc private func rejectButtonTapped() {
         navigationController?.popViewController(animated: true)
     }
-    
+
     @objc private func approveButtonTapped() {
         if isOpenIDFlow {
             handleOpenIDFlow()
@@ -199,102 +195,34 @@ class VerificationScreenViewController: UIViewController {
             handleContinueFlow()
         }
     }
-    
-    private func handleContinueFlow() {
-        let binaryString = self.binaryString
-        let activityIndicator = showActivityIndicator()
 
-        NetworkManager.shared.getJWT(binaryString: binaryString) { result in
-            DispatchQueue.main.async {
-                activityIndicator.stopAnimating()
-                activityIndicator.removeFromSuperview()
-            }
-
-            switch result {
-            case .success(let response):
-                print("✅ [ContinueFlow] JWT success - token: \(response.token)")
-                self.openPehchaanURL(token: response.token)
-            case .failure(let error):
-                DispatchQueue.main.async {
-                    self.showError("Failed to send data: \(error.localizedDescription)")
-                }
-            }
-        }
-    }
-    
-    private func openPehchaanURL(token: String) {
-        let callback = "verifierApp"
-        
-        let tokenPart = isOpenIDFlow
-            ? (token.addingPercentEncoding(withAllowedCharacters: .urlQueryAllowed) ?? token)
-            : token
-        
-        let customUrl = "pehchaan://in.gov.uidai.pehchaan?request=\(tokenPart)&callback=\(callback)"
-        
-        guard let url = URL(string: customUrl) else {
-            print("Invalid URL: \(customUrl)")
-            return
-        }
-
-        DispatchQueue.main.async {
-            if UIApplication.shared.canOpenURL(url) {
-                UIApplication.shared.open(url, options: [:], completionHandler: nil)
-            } else {
-                print("canOpenURL false — check LSApplicationQueriesSchemes in Info.plist")
-                self.showError("Unable to open the URL.")
-            }
-        }
-    }
-
-    private func showActivityIndicator() -> UIActivityIndicatorView {
-        let activityIndicator = UIActivityIndicatorView(style: .large)
-        DispatchQueue.main.async {
-            if let window = UIApplication.shared.windows.first(where: \.isKeyWindow) {
-                activityIndicator.center = window.center
-                activityIndicator.startAnimating()
-                window.addSubview(activityIndicator)
-            }
-        }
-        return activityIndicator
-    }
-
-    private func showError(_ message: String) {
-        let alert = UIAlertController(title: "Error", message: message, preferredStyle: .alert)
-        alert.addAction(UIAlertAction(title: "OK", style: .default))
-        UIApplication.shared.windows.first?.rootViewController?.present(alert, animated: true)
-    }
-
+    /// Entry point for URLs opened in this app (see SceneDelegate).
     func handleURL(_ url: URL) {
-        // OpenID4VP app-to-app return: verifierApp://openid/return?response_code=…
         if OpenIDVerifierService.isReturnURL(url) {
             handleOpenIDReturn(url)
-            return
+        } else {
+            handleLegacyReturn(url)
         }
+    }
 
+    // MARK: - Result rendering (shared)
+
+    /// Hides the consent UI (buttons + description).
+    private func hideConsent() {
         approveButton.isHidden = true
         rejectButton.isHidden = true
         descriptionLabel.isHidden = true
-        
-        guard let selectiveJwt = url.queryParameters["response"] else { return }
-        let (_, disclosures) = splitSDJWT(sdJWT: selectiveJwt)
-        
-        print("disclosures: \(disclosures)")
-        
-        //MARK: Verify jwt signature here before decoding disclosures
-        
-        let decodedDisclosures = decodeDisclosures(disclosures: disclosures)
+    }
+
+    /// Replaces the result list with one row per (title, value).
+    private func showRows(_ rows: [(title: String, value: String)], isImage: (String) -> Bool) {
         stackView.arrangedSubviews.forEach { $0.removeFromSuperview() }
 
-        for disclosure in decodedDisclosures {
-            guard disclosure.count >= 3 else { continue }
-
-            let middleValue = disclosure[1] as? String ?? "Unknown"
-            let lastValue = disclosure[2] as? String ?? "Unknown"
-
-            if middleValue == "ResidentImage", let imageView = decodeBase64ToImage(lastValue) {
-                stackView.addArrangedSubview(createRowViewWithSpacing(title: middleValue, value: nil, imageView: imageView))
+        for row in rows {
+            if isImage(row.title), let imageView = decodeBase64ToImage(row.value) {
+                stackView.addArrangedSubview(createRowViewWithSpacing(title: row.title, value: nil, imageView: imageView))
             } else {
-                stackView.addArrangedSubview(createRowViewWithSpacing(title: middleValue, value: lastValue, imageView: nil))
+                stackView.addArrangedSubview(createRowViewWithSpacing(title: row.title, value: row.value, imageView: nil))
             }
         }
     }
@@ -311,7 +239,6 @@ class VerificationScreenViewController: UIViewController {
         stack.axis = .vertical
         stack.spacing = 2
         stack.translatesAutoresizingMaskIntoConstraints = false
-
         stack.addArrangedSubview(titleLabel)
 
         if let imageView = imageView {
@@ -322,7 +249,6 @@ class VerificationScreenViewController: UIViewController {
             imageView.widthAnchor.constraint(equalToConstant: 120).isActive = true
             imageView.heightAnchor.constraint(equalToConstant: 120).isActive = true
             stack.addArrangedSubview(imageView)
-            
         }
 
         if let value = value {
@@ -349,42 +275,130 @@ class VerificationScreenViewController: UIViewController {
               let image = UIImage(data: imageData) else {
             return nil
         }
-
         let imageView = UIImageView()
         imageView.image = image
         imageView.contentMode = .scaleAspectFit
         return imageView
     }
 
-    
-    private func splitSDJWT(sdJWT: String) -> (jwt: String, disclosures: [String]) {
-        let parts = sdJWT.components(separatedBy: "~")
-        guard let jwt = parts.first else { return ("", []) }
-        let disclosures = Array(parts.dropFirst())
-        return (jwt, disclosures)
+    // MARK: - Loader / alerts
+
+    private var keyWindow: UIWindow? {
+        UIApplication.shared.connectedScenes
+            .compactMap { $0 as? UIWindowScene }
+            .flatMap(\.windows)
+            .first(where: \.isKeyWindow)
     }
-    private func decodeDisclosures(disclosures: [String]) -> [[Any]] {
-        return disclosures.compactMap { disclosure in
-            guard let disclosureData = decodeBase64URL(disclosure),
-                  let disclosureJson = try? JSONSerialization.jsonObject(with: disclosureData, options: []) as? [Any] else {
-                print("Failed to decode disclosure: \(disclosure)")
-                return nil
+
+    private func showActivityIndicator() -> UIActivityIndicatorView {
+        let activityIndicator = UIActivityIndicatorView(style: .large)
+        DispatchQueue.main.async {
+            if let window = self.keyWindow {
+                activityIndicator.center = window.center
+                activityIndicator.startAnimating()
+                window.addSubview(activityIndicator)
             }
-            return disclosureJson
         }
+        return activityIndicator
     }
-    private func decodeBase64URL(_ input: String) -> Data? {
-        var base64 = input.replacingOccurrences(of: "-", with: "+").replacingOccurrences(of: "_", with: "/")
-        let padding = base64.count % 4
-        if padding > 0 {
-            base64 += String(repeating: "=", count: 4 - padding)
-        }
-        return Data(base64Encoded: base64)
-        
+
+    /// Call on the main queue.
+    private func hideActivityIndicator(_ activityIndicator: UIActivityIndicatorView) {
+        activityIndicator.stopAnimating()
+        activityIndicator.removeFromSuperview()
+    }
+
+    private func showError(_ message: String) {
+        let alert = UIAlertController(title: "Error", message: message, preferredStyle: .alert)
+        alert.addAction(UIAlertAction(title: "OK", style: .default))
+        keyWindow?.rootViewController?.present(alert, animated: true)
     }
 }
 
-// MARK: - OpenID4VP app-to-app (same-device)
+// MARK: - Legacy flow
+
+private enum LegacyConfig {
+    static let callback = "verifierApp"
+    /// Testing only: when set, sent to Pehchaan instead of the token from getJWT.
+    static let tokenOverride: String? = nil
+}
+
+extension VerificationScreenViewController {
+
+    private func handleContinueFlow() {
+        let activityIndicator = showActivityIndicator()
+
+        NetworkManager.shared.getJWT(binaryString: binaryString) { result in
+            DispatchQueue.main.async {
+                self.hideActivityIndicator(activityIndicator)
+            }
+
+            switch result {
+            case .success(let response):
+                print("[ContinueFlow] JWT success - token: \(response.token)")
+                self.openPehchaanURL(token: response.token)
+            case .failure(let error):
+                DispatchQueue.main.async {
+                    self.showError("Failed to send data: \(error.localizedDescription)")
+                }
+            }
+        }
+    }
+
+    private func openPehchaanURL(token: String) {
+        let token = LegacyConfig.tokenOverride ?? token
+        let customUrl = "pehchaan://in.gov.uidai.pehchaan?request=\(token)&callback=\(LegacyConfig.callback)"
+
+        guard let url = URL(string: customUrl) else {
+            print("Invalid URL: \(customUrl)")
+            return
+        }
+
+        print("customUrl", customUrl)
+        DispatchQueue.main.async {
+            if UIApplication.shared.canOpenURL(url) {
+                UIApplication.shared.open(url, options: [:], completionHandler: nil)
+            } else {
+                print("canOpenURL false — check LSApplicationQueriesSchemes in Info.plist")
+                self.showError("Unable to open the URL.")
+            }
+        }
+    }
+
+    /// Legacy custom-scheme return: verifierApp://…?response=<sd-jwt>
+    private func handleLegacyReturn(_ url: URL) {
+        hideConsent()
+        guard let selectiveJwt = url.queryParameters["response"] else { return }
+
+        // TODO: Verify the JWT signature before decoding disclosures.
+        showDisclosures(of: selectiveJwt)
+    }
+
+    /// Universal-link return: https://…?response=<sd-jwt>&status=…
+    func handleUniversalLink(_ url: URL) {
+        hideConsent()
+
+        let params = url.queryParameters
+        guard let selectiveJwt = params["response"] else {
+            print("No token/response found")
+            return
+        }
+        print("Status:", params["status"] ?? "nil")
+
+        // TODO: Verify the JWT signature before decoding disclosures.
+        showDisclosures(of: selectiveJwt)
+    }
+
+    private func showDisclosures(of sdJWT: String) {
+        let rows: [(title: String, value: String)] = SDJWTDecoder.disclosures(from: sdJWT).compactMap { disclosure in
+            guard disclosure.count >= 3 else { return nil }
+            return (disclosure[1] as? String ?? "Unknown", disclosure[2] as? String ?? "Unknown")
+        }
+        showRows(rows, isImage: { $0 == "ResidentImage" })
+    }
+}
+
+// MARK: - OpenID4VP app-to-app flow
 //
 // Approve → create-request → open app_link in Pehchaan → Pehchaan returns to
 // verifierApp://openid/return?response_code=… → fetch result → show fields.
@@ -392,12 +406,13 @@ class VerificationScreenViewController: UIViewController {
 
 extension VerificationScreenViewController {
 
-    func handleOpenIDFlow() {
+    private func handleOpenIDFlow() {
         let (fields, skipped) = OpenIDVerifierService.shared.partition(fields: selectedFieldsForVerification)
         if !skipped.isEmpty {
             print("[OpenIDFlow] Not supported in OpenID, skipped: \(skipped)")
         }
-        guard !fields.isEmpty else {
+        // Nothing selected → backend default claims. Only unsupported ones selected → stop.
+        if !selectedFieldsForVerification.isEmpty && fields.isEmpty {
             let supported = OpenIDVerifierConfig.supportedFields.sorted().joined(separator: ", ")
             showError("Select at least one of: \(supported)")
             return
@@ -406,8 +421,7 @@ extension VerificationScreenViewController {
         let activityIndicator = showActivityIndicator()
         OpenIDVerifierService.shared.createRequest(fields: fields) { result in
             DispatchQueue.main.async {
-                activityIndicator.stopAnimating()
-                activityIndicator.removeFromSuperview()
+                self.hideActivityIndicator(activityIndicator)
 
                 switch result {
                 case .success(let appLink):
@@ -419,8 +433,8 @@ extension VerificationScreenViewController {
         }
     }
 
-    /// Called when Pehchaan opens our redirect_uri.
-    func handleOpenIDReturn(_ url: URL) {
+    /// Pehchaan opened our redirect_uri.
+    private func handleOpenIDReturn(_ url: URL) {
         let params = url.queryParameters
 
         if let error = params["error"] {
@@ -435,8 +449,7 @@ extension VerificationScreenViewController {
         let activityIndicator = showActivityIndicator()
         OpenIDVerifierService.shared.fetchResult(responseCode: responseCode) { result in
             DispatchQueue.main.async {
-                activityIndicator.stopAnimating()
-                activityIndicator.removeFromSuperview()
+                self.hideActivityIndicator(activityIndicator)
 
                 switch result {
                 case .success(let fields):
@@ -458,22 +471,15 @@ extension VerificationScreenViewController {
     }
 
     private func showOpenIDResult(_ fields: [String: Any]) {
-        approveButton.isHidden = true
-        rejectButton.isHidden = true
-        descriptionLabel.isHidden = true
-        stackView.arrangedSubviews.forEach { $0.removeFromSuperview() }
-
-        for key in fields.keys.sorted() {
-            guard let text = Self.displayText(fields[key]) else { continue }
-
-            let lowered = key.lowercased()
-            if lowered.contains("image") || lowered.contains("photo"),
-               let imageView = decodeBase64ToImage(text) {
-                stackView.addArrangedSubview(createRowViewWithSpacing(title: key, value: nil, imageView: imageView))
-            } else {
-                stackView.addArrangedSubview(createRowViewWithSpacing(title: key, value: text, imageView: nil))
-            }
+        hideConsent()
+        let rows: [(title: String, value: String)] = fields.keys.sorted().compactMap { key in
+            guard let text = Self.displayText(fields[key]) else { return nil }
+            return (key, text)
         }
+        showRows(rows, isImage: { title in
+            let lowered = title.lowercased()
+            return lowered.contains("image") || lowered.contains("photo")
+        })
     }
 
     private static func displayText(_ value: Any?) -> String? {

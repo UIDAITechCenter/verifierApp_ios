@@ -57,6 +57,7 @@ final class OpenIDVerifierService {
     // MARK: - Create request
 
     /// POST create-request and return the link that opens Pehchaan.
+    /// Empty `fields` → backend default claims.
     func createRequest(
         fields: [String],
         completion: @escaping (Result<URL, OpenIDVerifierError>) -> Void
@@ -66,11 +67,13 @@ final class OpenIDVerifierService {
         var request = URLRequest(url: url)
         request.httpMethod = "POST"
         request.setValue("application/json", forHTTPHeaderField: "Content-Type")
-        let body: [String: Any] = [
+        var body: [String: Any] = [
             "acr_values": OpenIDVerifierConfig.acrValues,
-            "fields": fields,
             "redirect_uri": OpenIDVerifierConfig.redirectURI
         ]
+        if !fields.isEmpty {
+            body["fields"] = fields
+        }
         request.httpBody = try? JSONSerialization.data(withJSONObject: body)
 
         perform(request, label: "create-request") { result in
