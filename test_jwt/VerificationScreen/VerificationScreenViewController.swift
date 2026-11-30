@@ -222,45 +222,6 @@ class VerificationScreenViewController: UIViewController {
         }
     }
     
-    private func handleOpenIDFlow() {
-        let activityIndicator = showActivityIndicator()
-
-        guard let url = URL(string: "https://pehchaanstage.uidai.gov.in/samvaad/openid/create-request?acr_values=urn:uidai:acr:face") else { return }
-
-        var request = URLRequest(url: url)
-        request.httpMethod = "POST"
-        request.setValue("application/json", forHTTPHeaderField: "Content-Type")
-
-        URLSession.shared.dataTask(with: request) { data, response, error in
-            DispatchQueue.main.async {
-                activityIndicator.stopAnimating()
-                activityIndicator.removeFromSuperview()
-            }
-
-            if let error = error {
-                DispatchQueue.main.async { self.showError(error.localizedDescription) }
-                return
-            }
-
-            guard let data = data else {
-                DispatchQueue.main.async { self.showError("No data received") }
-                return
-            }
-
-            do {
-                if let json = try JSONSerialization.jsonObject(with: data) as? [String: Any],
-                   let qrCodeURL = json["qr_code_url"] as? String {
-                    print("🟣 [OpenIDFlow] Parsed JSON: \(json)")
-                    // Extract client_id from qr_code_url
-                    // qr_code_url format: "openid4vp://?client_id=x509_san_dns:pehchaanstage.uidai.gov.in&request_uri=..."
-                    self.openPehchaanURL(token: qrCodeURL)
-                }
-            } catch {
-                DispatchQueue.main.async { self.showError("Failed to parse response: \(error.localizedDescription)") }
-            }
-        }.resume()
-    }
-    
     private func openPehchaanURL(token: String) {
         let callback = "verifierApp"
         
@@ -304,6 +265,12 @@ class VerificationScreenViewController: UIViewController {
     }
 
     func handleURL(_ url: URL) {
+        // OpenID4VP app-to-app return: verifierApp://openid/return?response_code=…
+        if OpenIDVerifierService.isReturnURL(url) {
+            handleOpenIDReturn(url)
+            return
+        }
+
         approveButton.isHidden = true
         rejectButton.isHidden = true
         descriptionLabel.isHidden = true
@@ -414,5 +381,107 @@ class VerificationScreenViewController: UIViewController {
         }
         return Data(base64Encoded: base64)
         
+    }
+}
+
+// MARK: - OpenID4VP app-to-app (same-device)
+//
+// Approve → create-request → open app_link in Pehchaan → Pehchaan returns to
+// verifierApp://openid/return?response_code=… → fetch result → show fields.
+// Networking lives in OpenIDVerifierService; this extension only drives the UI.
+
+extension VerificationScreenViewController {
+
+    func handleOpenIDFlow() {
+        let (fields, skipped) = OpenIDVerifierService.shared.partition(fields: selectedFieldsForVerification)
+        if !skipped.isEmpty {
+            print("[OpenIDFlow] Not supported in OpenID, skipped: \(skipped)")
+        }
+        guard !fields.isEmpty else {
+            let supported = OpenIDVerifierConfig.supportedFields.sorted().joined(separator: ", ")
+            showError("Select at least one of: \(supported)")
+            return
+        }
+
+        let activityIndicator = showActivityIndicator()
+        OpenIDVerifierService.shared.createRequest(fields: fields) { result in
+            DispatchQueue.main.async {
+                activityIndicator.stopAnimating()
+                activityIndicator.removeFromSuperview()
+
+                switch result {
+                case .success(let appLink):
+                    self.openPehchaan(appLink)
+                case .failure(let error):
+                    self.showError("create-request failed: \(error.message)")
+                }
+            }
+        }
+    }
+
+    /// Called when Pehchaan opens our redirect_uri.
+    func handleOpenIDReturn(_ url: URL) {
+        let params = url.queryParameters
+
+        if let error = params["error"] {
+            showError("Verification failed: \(error) \(params["error_description"] ?? "")")
+            return
+        }
+        guard let responseCode = params["response_code"] else {
+            showError("Returned without response_code")
+            return
+        }
+
+        let activityIndicator = showActivityIndicator()
+        OpenIDVerifierService.shared.fetchResult(responseCode: responseCode) { result in
+            DispatchQueue.main.async {
+                activityIndicator.stopAnimating()
+                activityIndicator.removeFromSuperview()
+
+                switch result {
+                case .success(let fields):
+                    self.showOpenIDResult(fields)
+                case .failure(let error):
+                    self.showError("Verification failed: \(error.message)")
+                }
+            }
+        }
+    }
+
+    private func openPehchaan(_ url: URL) {
+        print("[OpenIDFlow] Opening Pehchaan: \(url.absoluteString)")
+        if UIApplication.shared.canOpenURL(url) {
+            UIApplication.shared.open(url, options: [:], completionHandler: nil)
+        } else {
+            showError("Unable to open the Pehchaan app.")
+        }
+    }
+
+    private func showOpenIDResult(_ fields: [String: Any]) {
+        approveButton.isHidden = true
+        rejectButton.isHidden = true
+        descriptionLabel.isHidden = true
+        stackView.arrangedSubviews.forEach { $0.removeFromSuperview() }
+
+        for key in fields.keys.sorted() {
+            guard let text = Self.displayText(fields[key]) else { continue }
+
+            let lowered = key.lowercased()
+            if lowered.contains("image") || lowered.contains("photo"),
+               let imageView = decodeBase64ToImage(text) {
+                stackView.addArrangedSubview(createRowViewWithSpacing(title: key, value: nil, imageView: imageView))
+            } else {
+                stackView.addArrangedSubview(createRowViewWithSpacing(title: key, value: text, imageView: nil))
+            }
+        }
+    }
+
+    private static func displayText(_ value: Any?) -> String? {
+        switch value {
+        case let string as String: return string
+        case let number as NSNumber: return number.stringValue
+        case nil, is NSNull: return nil
+        case let other?: return "\(other)"
+        }
     }
 }
