@@ -28,6 +28,14 @@ final class FieldSelectionViewController: UIViewController {
         return stack
     }()
     private let selectionCountLabel = Theme.makeLabel(font: Theme.Font.medium(13), color: Theme.Color.inkSecondary)
+    private let clearAllButton: UIButton = {
+        let button = UIButton(type: .system)
+        button.setTitle("Clear all", for: .normal)
+        button.titleLabel?.font = Theme.Font.semibold(13)
+        button.setTitleColor(Theme.Color.primary, for: .normal)
+        button.isHidden = true
+        return button
+    }()
     private let openIDButton = Theme.makePrimaryButton("Verify with OpenID4VP")
     private let legacyButton = Theme.makeSecondaryButton("Verify with Legacy flow")
 
@@ -64,9 +72,12 @@ final class FieldSelectionViewController: UIViewController {
         let sectionHeader = UIStackView(arrangedSubviews: [
             Theme.makeLabel("Details to request", font: Theme.Font.semibold(16)),
             UIView(),
-            selectionCountLabel
+            selectionCountLabel,
+            clearAllButton
         ])
         sectionHeader.alignment = .center
+        sectionHeader.spacing = 12
+        clearAllButton.addTarget(self, action: #selector(clearAllTapped), for: .touchUpInside)
 
         contentStack.addArrangedSubview(makeHeader())
         contentStack.addArrangedSubview(sectionHeader)
@@ -257,6 +268,15 @@ final class FieldSelectionViewController: UIViewController {
         updateButtons()
     }
 
+    /// Unchecks every field and resets the legacy binary string.
+    @objc private func clearAllTapped() {
+        selectedFields.removeAll()
+        binaryString = String(repeating: "0", count: binaryString.count)
+        checkboxes.forEach { setCheckbox($0, checked: false) }
+        print("Selection cleared")
+        updateButtons()
+    }
+
     private func updateBinaryString(at index: Int, with value: String) {
         var binaryArray = Array(binaryString)
         binaryArray[index] = Character(value)
@@ -266,6 +286,7 @@ final class FieldSelectionViewController: UIViewController {
     private func updateButtons() {
         let count = selectedFields.count
         selectionCountLabel.text = count == 0 ? "None selected" : "\(count) selected"
+        clearAllButton.isHidden = count == 0
         // OpenID works with no selection too (backend default claims); legacy needs at least one.
         Theme.setSecondary(legacyButton, enabled: count > 0)
     }
