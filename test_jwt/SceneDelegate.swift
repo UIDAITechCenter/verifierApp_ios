@@ -86,6 +86,26 @@ class SceneDelegate: UIResponder, UIWindowSceneDelegate {
         }
         
     }
+    
+//    func scene(_ scene: UIScene,
+//               continue userActivity: NSUserActivity) {
+//
+//        guard userActivity.activityType == NSUserActivityTypeBrowsingWeb,
+//              let url = userActivity.webpageURL else {
+//            return
+//        }
+//
+//        print("Universal Link received:", url)
+//        var rootViewController = window?.rootViewController
+//
+//        while let nav = rootViewController as? UINavigationController {
+//            rootViewController = nav.topViewController
+//        }
+//
+//        if let vc = rootViewController as? VerificationScreenViewController {
+//            vc.handleUniversalLink(url)
+//        }
+//    }
 
 }
 

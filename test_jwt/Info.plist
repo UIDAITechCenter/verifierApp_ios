@@ -5,12 +5,10 @@
 	<key>CFBundleURLTypes</key>
 	<array>
 		<dict>
-			<key>CFBundleTypeRole</key>
-			<string>Editor</string>
 			<key>CFBundleURLSchemes</key>
 			<array>
+                <string>arattai</string>
                 <string>verifierApp</string>
-				<string>AadhaarCallBack</string>
 			</array>
 		</dict>
 	</array>
