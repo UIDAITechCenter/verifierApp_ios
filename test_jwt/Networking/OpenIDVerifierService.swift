@@ -13,10 +13,13 @@ import Foundation
 enum OpenIDVerifierConfig {
     static let baseURL = "https://pehchaanstage.uidai.gov.in/samvaad/openid"
     static let acrValues = "urn:uidai:acr:face"
-    /// Must be on the backend's redirect_uri allowlist.
-    static let redirectURI = "verifierApp://openid/return"
-    /// Host of `redirectURI`, used to recognise the return URL.
-    static let returnHost = "openid"
+    /// Universal link Pehchaan opens to return here (no custom URL scheme).
+    /// The AASA on this domain routes `/openid/return*` to this app
+    /// (applinks entitlement). Must be on the backend's redirect_uri allowlist.
+    static let redirectURI = "https://verifier-server-iota.vercel.app/openid/return"
+    /// Host and path of `redirectURI`, used to recognise the return URL.
+    static let returnHost = "verifier-server-iota.vercel.app"
+    static let returnPath = "/openid/return"
     /// Claim names the backend accepts in create-request `fields`.
     static let supportedFields: Set<String> = [
         "ResidentName", "Dob", "Gender", "MaskedUID", "ResidentImage",
@@ -159,8 +162,14 @@ final class OpenIDVerifierService {
 
     // MARK: - Return URL
 
+    /// OpenID return: https universal link on our domain + path, carrying
+    /// `response_code` (or `error`) from the backend.
     static func isReturnURL(_ url: URL) -> Bool {
-        url.host == OpenIDVerifierConfig.returnHost
+        guard url.scheme?.lowercased() == "https",
+              url.host?.lowercased() == OpenIDVerifierConfig.returnHost,
+              url.path.hasPrefix(OpenIDVerifierConfig.returnPath) else { return false }
+        let names = Set(URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems?.map(\.name) ?? [])
+        return names.contains("response_code") || names.contains("error")
     }
 
     // MARK: - Helpers

@@ -4,7 +4,7 @@
 //
 //  Consent screen with two flows:
 //  - Legacy:  getJWT → pehchaan://…?request=<jwt>&callback=verifierApp → ?response=<sd-jwt>
-//  - OpenID4VP app-to-app: create-request → app_link → verifierApp://openid/return?response_code=…
+//  - OpenID4VP app-to-app: create-request → app_link → https://…/openid/return?response_code=… (universal link)
 //
 //  UI follows the Pehchaan app (see Theme): review card + consent card with
 //  Reject / Approve, then a status banner and a details card for the result.
@@ -528,7 +528,8 @@ extension VerificationScreenViewController {
 // MARK: - OpenID4VP app-to-app flow
 //
 // Approve → create-request → open app_link in Pehchaan → Pehchaan returns to
-// verifierApp://openid/return?response_code=… → fetch result → show fields.
+// https://verifier-server-iota.vercel.app/openid/return?response_code=… (universal
+// link, no URL scheme) → fetch result → show fields.
 // Networking lives in OpenIDVerifierService; this extension only drives the UI.
 
 extension VerificationScreenViewController {

@@ -68,44 +68,34 @@ class SceneDelegate: UIResponder, UIWindowSceneDelegate {
         // to restore the scene back to its current state.
     }
 
+    /// Custom URL scheme returns (legacy flow).
     func scene(_ scene: UIScene, openURLContexts URLContexts: Set<UIOpenURLContext>) {
-        if let url = URLContexts.first?.url {
-            
-            print("url incoming: \(url)")
-
-             var rootViewController = window?.rootViewController
-
-                // Traverse through navigation controllers if present
-                while let navigationController = rootViewController as? UINavigationController {
-                    rootViewController = navigationController.topViewController
-                }
-
-            if let yourViewController = rootViewController as? VerificationScreenViewController {
-                    yourViewController.handleURL(url)
-                }
-        }
-        
+        guard let url = URLContexts.first?.url else { return }
+        print("url incoming: \(url)")
+        routeToVerificationScreen(url)
     }
-    
-//    func scene(_ scene: UIScene,
-//               continue userActivity: NSUserActivity) {
-//
-//        guard userActivity.activityType == NSUserActivityTypeBrowsingWeb,
-//              let url = userActivity.webpageURL else {
-//            return
-//        }
-//
-//        print("Universal Link received:", url)
-//        var rootViewController = window?.rootViewController
-//
-//        while let nav = rootViewController as? UINavigationController {
-//            rootViewController = nav.topViewController
-//        }
-//
-//        if let vc = rootViewController as? VerificationScreenViewController {
-//            vc.handleUniversalLink(url)
-//        }
-//    }
+
+    /// Universal link returns — OpenID4VP: Pehchaan opens
+    /// https://verifier-server-iota.vercel.app/openid/return?response_code=…
+    func scene(_ scene: UIScene, continue userActivity: NSUserActivity) {
+        guard userActivity.activityType == NSUserActivityTypeBrowsingWeb,
+              let url = userActivity.webpageURL else { return }
+        print("universal link incoming: \(url)")
+        routeToVerificationScreen(url)
+    }
+
+    /// Hands the URL to the verification screen if it is on top.
+    private func routeToVerificationScreen(_ url: URL) {
+        var topViewController = window?.rootViewController
+        while let navigationController = topViewController as? UINavigationController {
+            topViewController = navigationController.topViewController
+        }
+        guard let verificationScreen = topViewController as? VerificationScreenViewController else {
+            print("Return URL ignored — verification screen is not open")
+            return
+        }
+        verificationScreen.handleURL(url)
+    }
 
 }
 
