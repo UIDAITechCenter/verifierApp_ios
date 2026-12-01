@@ -180,7 +180,7 @@ final class VerificationScreenViewController: UIViewController {
 
     private func buildConsent() {
         // Verifier + flow summary
-        let logo = UIImageView(image: UIImage(named: "yc"))
+        let logo = UIImageView(image: UIImage(named: "VerifierLogo"))
         logo.contentMode = .scaleAspectFit
         logo.translatesAutoresizingMaskIntoConstraints = false
         NSLayoutConstraint.activate([

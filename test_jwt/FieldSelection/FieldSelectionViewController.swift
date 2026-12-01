@@ -116,7 +116,7 @@ final class FieldSelectionViewController: UIViewController {
     }
 
     private func makeHeader() -> UIView {
-        let logo = UIImageView(image: UIImage(named: "yc"))
+        let logo = UIImageView(image: UIImage(named: "VerifierLogo"))
         logo.contentMode = .scaleAspectFit
         logo.translatesAutoresizingMaskIntoConstraints = false
         NSLayoutConstraint.activate([

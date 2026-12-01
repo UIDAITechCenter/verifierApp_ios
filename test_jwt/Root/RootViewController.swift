@@ -16,7 +16,7 @@ final class RootViewController: UIViewController, RootViewProtocol {
     private let viewModel: RootViewModelProtocol
     
     private let appIcon: UIImageView = {
-        let imageView = UIImageView(image: UIImage(named: "yc"))
+        let imageView = UIImageView(image: UIImage(named: "VerifierLogo"))
         imageView.contentMode = .scaleAspectFit
         return imageView
     }()
