@@ -64,8 +64,12 @@ final class RootViewController: UIViewController, RootViewProtocol {
     private func addViews() {
         view.backgroundColor = Theme.Color.background
 
-        let logoCard = Theme.makeCard()
-        logoCard.layer.cornerRadius = 32
+        // Logo is already a rounded tile; only add a soft shadow behind it.
+        let logoCard = UIView()
+        logoCard.layer.shadowColor = Theme.Color.shadow.cgColor
+        logoCard.layer.shadowOpacity = 1
+        logoCard.layer.shadowOffset = CGSize(width: 0, height: 4)
+        logoCard.layer.shadowRadius = 10
         appIcon.translatesAutoresizingMaskIntoConstraints = false
         logoCard.addSubview(appIcon)
 
@@ -90,8 +94,8 @@ final class RootViewController: UIViewController, RootViewProtocol {
             logoCard.heightAnchor.constraint(equalToConstant: 128),
             appIcon.centerXAnchor.constraint(equalTo: logoCard.centerXAnchor),
             appIcon.centerYAnchor.constraint(equalTo: logoCard.centerYAnchor),
-            appIcon.widthAnchor.constraint(equalToConstant: 88),
-            appIcon.heightAnchor.constraint(equalToConstant: 88),
+            appIcon.widthAnchor.constraint(equalToConstant: 112),
+            appIcon.heightAnchor.constraint(equalToConstant: 112),
 
             brand.centerXAnchor.constraint(equalTo: view.centerXAnchor),
             brand.centerYAnchor.constraint(equalTo: view.centerYAnchor, constant: -40),
