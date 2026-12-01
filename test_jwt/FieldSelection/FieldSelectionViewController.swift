@@ -126,7 +126,7 @@ final class FieldSelectionViewController: UIViewController {
 
         let titles = UIStackView(arrangedSubviews: [
             Theme.makeLabel("Your Company", font: Theme.Font.bold(22)),
-            Theme.makeLabel("Verify a customer’s Aadhaar details with Pehchaan", font: Theme.Font.regular(14), color: Theme.Color.inkSecondary)
+            Theme.makeLabel("Verify a customer’s details with Aadhaar App", font: Theme.Font.regular(14), color: Theme.Color.inkSecondary)
         ])
         titles.axis = .vertical
         titles.spacing = 2

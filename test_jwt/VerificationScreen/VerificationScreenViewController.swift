@@ -189,7 +189,7 @@ final class VerificationScreenViewController: UIViewController {
         ])
         let verifierText = UIStackView(arrangedSubviews: [
             Theme.makeLabel("Your Company", font: Theme.Font.bold(17)),
-            Theme.makeLabel(isOpenIDFlow ? "OpenID4VP · app-to-app via Pehchaan" : "Legacy flow · via Pehchaan",
+            Theme.makeLabel(isOpenIDFlow ? "OpenID4VP · app-to-app via Aadhaar App" : "Legacy flow · via Aadhaar App",
                             font: Theme.Font.medium(13), color: Theme.Color.inkSecondary)
         ])
         verifierText.axis = .vertical
@@ -521,7 +521,7 @@ extension VerificationScreenViewController {
             guard disclosure.count >= 3 else { return nil }
             return (disclosure[1] as? String ?? "Unknown", disclosure[2] as? String ?? "Unknown")
         }
-        showResult(.success(title: "Details received", subtitle: "Shared by the customer via Pehchaan (legacy)"), rows: rows)
+        showResult(.success(title: "Details received", subtitle: "Shared by the customer via Aadhaar App (legacy)"), rows: rows)
     }
 }
 
@@ -603,7 +603,7 @@ extension VerificationScreenViewController {
         if UIApplication.shared.canOpenURL(url) {
             UIApplication.shared.open(url, options: [:], completionHandler: nil)
         } else {
-            showError("Unable to open the Pehchaan app.")
+            showError("Unable to open the Aadhaar App.")
         }
     }
 
@@ -642,7 +642,7 @@ extension VerificationScreenViewController {
             }
         }
 
-        showResult(.success(title: "Verified by Pehchaan", subtitle: "Aadhaar details shared with your consent"), rows: rows)
+        showResult(.success(title: "Verified by Aadhaar App", subtitle: "Aadhaar details shared with your consent"), rows: rows)
     }
 
     private static func displayText(_ value: Any?) -> String? {

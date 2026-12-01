@@ -22,7 +22,7 @@ final class RootViewController: UIViewController, RootViewProtocol {
     }()
 
     private let titleLabel = Theme.makeLabel("Your Company", font: Theme.Font.bold(26), lines: 1)
-    private let subtitleLabel = Theme.makeLabel("Aadhaar verification with Pehchaan",
+    private let subtitleLabel = Theme.makeLabel("Verification with Aadhaar App",
                                                 font: Theme.Font.medium(14),
                                                 color: Theme.Color.inkSecondary, lines: 1)
     private let loader = UIActivityIndicatorView(style: .medium)
