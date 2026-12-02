@@ -15,6 +15,7 @@
 	<key>LSApplicationQueriesSchemes</key>
 	<array>
 		<string>pehchaan</string>
+		<string>openid4vp</string>
 	</array>
 	<key>UIAppFonts</key>
 	<array>

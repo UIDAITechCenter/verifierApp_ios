@@ -553,8 +553,8 @@ extension VerificationScreenViewController {
                 self.hideLoader()
 
                 switch result {
-                case .success(let appLink):
-                    self.openPehchaan(appLink)
+                case .success(let links):
+                    self.openPehchaan(links)
                 case .failure(let error):
                     print("[OpenIDFlow] create-request failed: \(error.message)")
                     self.showError("create-request failed: \(error.message)")
@@ -599,7 +599,22 @@ extension VerificationScreenViewController {
         }
     }
 
-    private func openPehchaan(_ url: URL) {
+    /// Universal link first (only the Aadhaar App can open it), then the
+    /// standard `openid4vp://` link.
+    private func openPehchaan(_ links: OpenIDVerifierService.AppLinks) {
+        guard let universal = links.universal else {
+            openPehchaanScheme(links.openID4VP)
+            return
+        }
+        print("[OpenIDFlow] Opening Pehchaan (universal link): \(universal.absoluteString)")
+        UIApplication.shared.open(universal, options: [.universalLinksOnly: true]) { [weak self] opened in
+            guard !opened else { return }
+            print("[OpenIDFlow] Universal link not handled by an installed app — falling back to openid4vp://")
+            self?.openPehchaanScheme(links.openID4VP)
+        }
+    }
+
+    private func openPehchaanScheme(_ url: URL) {
         print("[OpenIDFlow] Opening Pehchaan: \(url.absoluteString)")
         if UIApplication.shared.canOpenURL(url) {
             UIApplication.shared.open(url, options: [:], completionHandler: nil)

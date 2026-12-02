@@ -74,11 +74,20 @@ final class OpenIDVerifierService {
 
     // MARK: - Create request
 
-    /// POST create-request and return the link that opens Pehchaan.
+    /// Links that open the Aadhaar App for one request.
+    struct AppLinks {
+        /// `openid4vp://?client_id=…&request_uri=…` (always present).
+        let openID4VP: URL
+        /// Aadhaar-App-only universal link (`https://…/samvaad/openid/app?…`),
+        /// when the backend returns one in `app_link`.
+        let universal: URL?
+    }
+
+    /// POST create-request and return the links that open Pehchaan.
     /// Empty `fields` → backend default claims.
     func createRequest(
         fields: [String],
-        completion: @escaping (Result<URL, OpenIDVerifierError>) -> Void
+        completion: @escaping (Result<AppLinks, OpenIDVerifierError>) -> Void
     ) {
         guard let url = URL(string: "\(OpenIDVerifierConfig.baseURL)/create-request") else { return }
 
@@ -101,7 +110,7 @@ final class OpenIDVerifierService {
                     completion(.failure(.missingAppLink))
                     return
                 }
-                completion(.success(linkURL))
+                completion(.success(AppLinks(openID4VP: linkURL, universal: Self.universalLink(from: json))))
             case .failure(let error):
                 completion(.failure(error))
             }
@@ -174,21 +183,29 @@ final class OpenIDVerifierService {
 
     // MARK: - Helpers
 
-    /// Uses the backend's `app_link`; falls back to building it from
-    /// `client_id` (or the one inside `qr_code_url`) and `request_uri`.
+    /// Standard OpenID4VP link `openid4vp://?client_id=…&request_uri=…`, built
+    /// from `client_id` (or the one inside `qr_code_url`) and `request_uri`.
+    /// Falls back to the backend's `app_link` if those are missing.
     static func appLink(from json: [String: Any]) -> String? {
-        if let link = json["app_link"] as? String, !link.isEmpty { return link }
+        let qrItems = (json["qr_code_url"] as? String).flatMap { URLComponents(string: $0)?.queryItems } ?? []
+        let requestURI = json["request_uri"] as? String
+            ?? qrItems.first(where: { $0.name == "request_uri" })?.value
+        let clientID = json["client_id"] as? String
+            ?? qrItems.first(where: { $0.name == "client_id" })?.value
 
-        guard let requestURI = json["request_uri"] as? String else { return nil }
-        var clientID = json["client_id"] as? String
-        if clientID == nil,
-           let qr = json["qr_code_url"] as? String,
-           let items = URLComponents(string: qr)?.queryItems {
-            clientID = items.first(where: { $0.name == "client_id" })?.value
+        guard let requestURI, let clientID else {
+            if let link = json["app_link"] as? String, !link.isEmpty { return link }
+            return nil
         }
-        guard let clientID else { return nil }
+        return "openid4vp://?client_id=\(encode(clientID))&request_uri=\(encode(requestURI))"
+    }
 
-        return "pehchaan://in.gov.uidai.pehchaan?client_id=\(encode(clientID))&request_uri=\(encode(requestURI))"
+    /// The backend's `app_link` when it is an https universal link.
+    static func universalLink(from json: [String: Any]) -> URL? {
+        guard let link = json["app_link"] as? String,
+              let url = URL(string: link),
+              url.scheme?.lowercased() == "https" else { return nil }
+        return url
     }
 
     private static func encode(_ value: String) -> String {
