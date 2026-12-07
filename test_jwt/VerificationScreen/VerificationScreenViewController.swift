@@ -18,6 +18,8 @@ final class VerificationScreenViewController: UIViewController {
 
     var binaryString: String = ""
     var selectedFieldsForVerification: [String] = []
+    /// Selected fields requested as optional (OpenID flow only).
+    var optionalFieldsForVerification: Set<String> = []
     var isOpenIDFlow = false
 
     // MARK: - Result model
@@ -217,8 +219,14 @@ final class VerificationScreenViewController: UIViewController {
             if selectedFieldsForVerification.isEmpty {
                 rows.append(makeInfoRow(icon: "list.bullet", text: "Default details set by the verifier backend"))
             }
-            rows += supported.map { makeFieldRow($0, note: nil) }
+            rows += supported.map {
+                makeFieldRow($0, note: optionalFieldsForVerification.contains($0) ? "Optional · user may skip" : nil)
+            }
             rows += skipped.map { makeFieldRow($0, note: "Not requested · legacy only") }
+            if supported.contains(where: optionalFieldsForVerification.contains) {
+                rows.append(makeInfoRow(icon: "info.circle",
+                                        text: "Optional details: the user can share any of them, individually or together."))
+            }
         } else {
             rows += selectedFieldsForVerification.map { makeFieldRow($0, note: nil) }
         }
@@ -546,9 +554,17 @@ extension VerificationScreenViewController {
             return
         }
 
-        print("[OpenIDFlow] create-request fields: \(fields.isEmpty ? "backend default" : fields.joined(separator: ", "))")
+        let required = fields.filter { !optionalFieldsForVerification.contains($0) }
+        let optional = fields.filter { optionalFieldsForVerification.contains($0) }
+        // Optional details sit beside required ones (the required query is mandatory).
+        if required.isEmpty && !optional.isEmpty {
+            showError("Set at least one detail to Required.")
+            return
+        }
+
+        print("[OpenIDFlow] create-request fields: \(required.isEmpty ? "backend default" : required.joined(separator: ", ")) optional: \(optional.joined(separator: ", "))")
         showLoader()
-        OpenIDVerifierService.shared.createRequest(fields: fields) { result in
+        OpenIDVerifierService.shared.createRequest(fields: required, optionalFields: optional) { result in
             DispatchQueue.main.async {
                 self.hideLoader()
 
@@ -651,6 +667,8 @@ extension VerificationScreenViewController {
         } else {
             rows += requested.compactMap { field in
                 guard let text = Self.displayText(OpenIDVerifierService.value(for: field, in: result.fields)) else {
+                    // Optional details the user chose not to share.
+                    if optionalFieldsForVerification.contains(field) { return (field, "Not shared") }
                     print("[OpenIDFlow] Selected field \(field) missing or empty in result")
                     return nil
                 }
@@ -663,6 +681,11 @@ extension VerificationScreenViewController {
 
     private static func displayText(_ value: Any?) -> String? {
         switch value {
+        // Age flags (e.g. AgeAbove18) come as booleans: show Yes / No.
+        case let number as NSNumber where CFGetTypeID(number) == CFBooleanGetTypeID():
+            return number.boolValue ? "Yes" : "No"
+        case let string as String where ["true", "false"].contains(string.lowercased()):
+            return string.lowercased() == "true" ? "Yes" : "No"
         case let string as String: return string.isEmpty ? nil : string
         case let number as NSNumber: return number.stringValue
         case nil, is NSNull: return nil

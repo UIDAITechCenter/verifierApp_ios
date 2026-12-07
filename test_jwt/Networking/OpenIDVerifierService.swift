@@ -23,7 +23,7 @@ enum OpenIDVerifierConfig {
     /// Claim names the backend accepts in create-request `fields`.
     static let supportedFields: Set<String> = [
         "ResidentName", "Dob", "Gender", "MaskedUID", "ResidentImage",
-        "Address", "Mobile", "Email", "RegionalAddress"
+        "Address", "Mobile", "Email", "RegionalAddress", "AgeAbove18"
     ]
 }
 
@@ -84,9 +84,11 @@ final class OpenIDVerifierService {
     }
 
     /// POST create-request and return the links that open Pehchaan.
-    /// Empty `fields` → backend default claims.
+    /// Empty `fields` → backend default claims. `optionalFields` go to an
+    /// optional DCQL credential query (credential_sets, required: false).
     func createRequest(
         fields: [String],
+        optionalFields: [String] = [],
         completion: @escaping (Result<AppLinks, OpenIDVerifierError>) -> Void
     ) {
         guard let url = URL(string: "\(OpenIDVerifierConfig.baseURL)/create-request") else { return }
@@ -100,6 +102,9 @@ final class OpenIDVerifierService {
         ]
         if !fields.isEmpty {
             body["fields"] = fields
+        }
+        if !optionalFields.isEmpty {
+            body["optional_fields"] = optionalFields
         }
         request.httpBody = try? JSONSerialization.data(withJSONObject: body)
 

@@ -11,7 +11,13 @@ final class FieldSelectionViewController: UIViewController {
     private let fieldIndices = [5, 6, 12, 13, 35, 8, 9, 10, 11, 38]
     private var binaryString = String(repeating: "0", count: 41)
     private var selectedFields: [String] = []
+    /// Selected fields the OpenID request marks optional (DCQL credential
+    /// set with required: false): Pehchaan lets the user skip them.
+    private var optionalFields: Set<String> = []
     private var checkboxes: [UIImageView] = []
+    /// Required | Optional switch per row, shown while the field is selected
+    /// (nil for legacy-only fields, which can't be optional).
+    private var requirementSwitches: [UISegmentedControl?] = []
 
     // MARK: - UI
 
@@ -83,7 +89,7 @@ final class FieldSelectionViewController: UIViewController {
         contentStack.addArrangedSubview(sectionHeader)
         contentStack.addArrangedSubview(fieldsCard)
         contentStack.addArrangedSubview(Theme.makeLabel(
-            "Fields tagged “Legacy only” are not requested in the OpenID4VP flow yet.",
+            "Set each selected detail to Required or Optional (OpenID4VP: the user may skip optional ones). Fields tagged “Legacy only” are not requested in the OpenID4VP flow yet.",
             font: Theme.Font.regular(12),
             color: Theme.Color.inkSecondary
         ))
@@ -222,7 +228,39 @@ final class FieldSelectionViewController: UIViewController {
             checkbox.widthAnchor.constraint(equalToConstant: 24),
             checkbox.heightAnchor.constraint(equalToConstant: 24)
         ])
-        return row
+
+        // Required | Optional, under the row while the field is selected.
+        guard OpenIDVerifierConfig.supportedFields.contains(field) else {
+            requirementSwitches.append(nil)
+            return row
+        }
+        let requirement = makeRequirementSwitch(tag: tag)
+        requirementSwitches.append(requirement)
+        let switchRow = UIView()
+        switchRow.isHidden = true
+        requirement.translatesAutoresizingMaskIntoConstraints = false
+        switchRow.addSubview(requirement)
+        NSLayoutConstraint.activate([
+            requirement.topAnchor.constraint(equalTo: switchRow.topAnchor),
+            requirement.bottomAnchor.constraint(equalTo: switchRow.bottomAnchor, constant: -12),
+            requirement.leadingAnchor.constraint(equalTo: switchRow.leadingAnchor, constant: 64),
+            requirement.widthAnchor.constraint(equalToConstant: 200),
+            requirement.heightAnchor.constraint(equalToConstant: 30)
+        ])
+        let container = UIStackView(arrangedSubviews: [row, switchRow])
+        container.axis = .vertical
+        return container
+    }
+
+    private func makeRequirementSwitch(tag: Int) -> UISegmentedControl {
+        let control = UISegmentedControl(items: ["Required", "Optional"])
+        control.tag = tag
+        control.selectedSegmentIndex = 0
+        control.selectedSegmentTintColor = Theme.Color.primary
+        control.setTitleTextAttributes([.font: Theme.Font.medium(13), .foregroundColor: UIColor.white], for: .selected)
+        control.setTitleTextAttributes([.font: Theme.Font.medium(13), .foregroundColor: Theme.Color.ink], for: .normal)
+        control.addTarget(self, action: #selector(requirementChanged(_:)), for: .valueChanged)
+        return control
     }
 
     private func makeTag(_ text: String) -> UIView {
@@ -249,6 +287,8 @@ final class FieldSelectionViewController: UIViewController {
 
     // MARK: - Selection
 
+    /// Tap selects / unselects. A selected OpenID field shows the
+    /// Required | Optional switch (starts at Required).
     @objc private func fieldRowTapped(_ sender: UIControl) {
         let field = fields[sender.tag]
         let fieldIndex = fieldIndices[sender.tag] - 1
@@ -256,21 +296,46 @@ final class FieldSelectionViewController: UIViewController {
 
         if isSelected {
             selectedFields.removeAll { $0 == field }
+            optionalFields.remove(field)
             updateBinaryString(at: fieldIndex, with: "0")
         } else {
             selectedFields.append(field)
             updateBinaryString(at: fieldIndex, with: "1")
         }
         setCheckbox(checkboxes[sender.tag], checked: !isSelected)
+        showRequirementSwitch(at: sender.tag, visible: !isSelected)
 
         print("Selected Fields: \(selectedFields.joined(separator: ", "))")
         print("Binary String: \(binaryString)")
         updateButtons()
     }
 
+    /// Required | Optional changed for a selected field.
+    @objc private func requirementChanged(_ sender: UISegmentedControl) {
+        let field = fields[sender.tag]
+        if sender.selectedSegmentIndex == 1 {
+            optionalFields.insert(field)
+        } else {
+            optionalFields.remove(field)
+        }
+        print("Optional Fields: \(optionalFields.sorted().joined(separator: ", "))")
+    }
+
+    /// Shows (reset to Required) or hides a row's Required | Optional switch.
+    private func showRequirementSwitch(at index: Int, visible: Bool) {
+        guard let control = requirementSwitches[index] else { return }
+        control.selectedSegmentIndex = 0
+        UIView.animate(withDuration: 0.2) {
+            control.superview?.isHidden = !visible
+            self.fieldsStack.layoutIfNeeded()
+        }
+    }
+
     /// Unchecks every field and resets the legacy binary string.
     @objc private func clearAllTapped() {
         selectedFields.removeAll()
+        optionalFields.removeAll()
+        requirementSwitches.indices.forEach { showRequirementSwitch(at: $0, visible: false) }
         binaryString = String(repeating: "0", count: binaryString.count)
         checkboxes.forEach { setCheckbox($0, checked: false) }
         print("Selection cleared")
@@ -304,6 +369,7 @@ final class FieldSelectionViewController: UIViewController {
     @objc private func openIDVPButtonTapped() {
         let nextViewController = VerificationScreenViewController()
         nextViewController.selectedFieldsForVerification = selectedFields
+        nextViewController.optionalFieldsForVerification = optionalFields
         nextViewController.isOpenIDFlow = true
         navigationController?.pushViewController(nextViewController, animated: true)
     }
