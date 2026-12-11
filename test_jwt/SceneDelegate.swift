@@ -76,7 +76,7 @@ class SceneDelegate: UIResponder, UIWindowSceneDelegate {
     }
 
     /// Universal link returns — OpenID4VP: Pehchaan opens
-    /// https://verifier-server-iota.vercel.app/openid/return?response_code=…
+    /// https://verifier-server-iota.vercel.app/openid/app/return?response_code=…
     func scene(_ scene: UIScene, continue userActivity: NSUserActivity) {
         guard userActivity.activityType == NSUserActivityTypeBrowsingWeb,
               let url = userActivity.webpageURL else { return }

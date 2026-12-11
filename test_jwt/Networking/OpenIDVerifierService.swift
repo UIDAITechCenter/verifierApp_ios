@@ -14,12 +14,13 @@ enum OpenIDVerifierConfig {
     static let baseURL = "https://pehchaanstage.uidai.gov.in/samvaad/openid"
     static let acrValues = "urn:uidai:acr:face"
     /// Universal link Pehchaan opens to return here (no custom URL scheme).
-    /// The AASA on this domain routes `/openid/return*` to this app
+    /// The AASA on this domain routes `/openid/app/return*` to this app
     /// (applinks entitlement). Must be on the backend's redirect_uri allowlist.
-    static let redirectURI = "https://verifier-server-iota.vercel.app/openid/return"
+    /// (The website uses `/openid/web/return`, which is not in the AASA.)
+    static let redirectURI = "https://verifier-server-iota.vercel.app/openid/app/return"
     /// Host and path of `redirectURI`, used to recognise the return URL.
     static let returnHost = "verifier-server-iota.vercel.app"
-    static let returnPath = "/openid/return"
+    static let returnPath = "/openid/app/return"
     /// Claim names the backend accepts in create-request `fields`.
     static let supportedFields: Set<String> = [
         "ResidentName", "Dob", "Gender", "MaskedUID", "ResidentImage",
